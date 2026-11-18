@@ -1,0 +1,13 @@
+shapely
+torch
+torchvision
+pillow
+geopandas
+matplotlib
+numpy
+rasterio
+tqdm
+opencv-python
+pandas
+wquantiles
+pyvips[binary]

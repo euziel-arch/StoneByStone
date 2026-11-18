@@ -1,0 +1,9 @@
+*.zip
+AutoBackups/
+Objects/
+*.xml
+*.meta
+*.pth
+app.log
+__pycache__/
+.idea/
