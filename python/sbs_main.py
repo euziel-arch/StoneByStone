@@ -4,7 +4,7 @@ import json
 import traceback
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 import geopandas
 import pandas as pd
@@ -26,6 +26,9 @@ import torchvision.transforms.v2 as transforms
 from HU.config import config, TilesParams, ModelType
 from shapely.strtree import STRtree
 import numpy as np
+from pyproj import CRS, Transformer
+from pyproj.aoi import AreaOfInterest
+from pyproj.database import query_utm_crs_info
 
 from HU.raster_creator import RasterCreator
 
@@ -451,6 +454,8 @@ def process_args(args: argparse.Namespace):
     if args.action[-1] == "merge":
         cl_merge_shapes(args, shape_files)
 
+
+
 async def process_args_from_b4j(args:list):
     parsed_args = parse_args(args)
     try:
@@ -529,6 +534,7 @@ def parse_args(args: list = None) -> argparse.Namespace:
 if __name__ == '__main__':
     args = parse_args()
     process_args(args)
+
 
 
 

@@ -1,0 +1,51 @@
+.menu-bar {
+    -fx-background-color: #f7f8fa;
+    -fx-border-color: transparent transparent #d9dee5 transparent;
+    -fx-padding: 3 6;
+}
+
+.menu-bar > .container > .menu-button {
+    -fx-padding: 4 10;
+    -fx-background-radius: 4;
+}
+
+.menu-bar > .container > .menu-button:hover,
+.menu-bar > .container > .menu-button:focused,
+.menu-bar > .container > .menu-button:showing {
+    -fx-background-color: #e2e8f0;
+}
+
+.menu-bar > .container > .menu-button > .label {
+    -fx-text-fill: #243044;
+}
+
+.context-menu {
+    -fx-background-color: white;
+    -fx-background-radius: 8;
+    -fx-border-color: #d9dee5;
+    -fx-border-radius: 8;
+    -fx-padding: 5;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.16), 10, 0, 0, 3);
+}
+
+.context-menu .menu-item {
+    -fx-padding: 6 12;
+    -fx-background-radius: 4;
+}
+
+.context-menu .menu-item > .label {
+    -fx-text-fill: #243044;
+}
+
+.context-menu .menu-item:focused {
+    -fx-background-color: #e6efff;
+}
+
+.context-menu .menu-item:focused > .label {
+    -fx-text-fill: #173c70;
+}
+.button:disabled {
+    -fx-background-color: #e2e8f0;
+    -fx-text-fill: #526174;
+    -fx-opacity: 1;
+}
