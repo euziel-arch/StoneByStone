@@ -72,7 +72,6 @@ class Config:
         self.tiles_params:TilesParams = TilesParams()
         self.shape_id_column = "shape_id"
         self.logger = self.create_logger()
-        self.models_folder = ""
 
     def create_logger(self) -> logging.Logger:
         logger = logging.getLogger("logger")
@@ -110,21 +109,22 @@ class Config:
             f.unlink()
         return True
 
-class ModelType (Enum):
-    WALLS = ("walls", "model/model_walls.pth", True, "wall_tiles", 0.00695 * 4, 800, 600, 0.7, 225, 1000000, 2, 0.4)
-    STONE = ("stone", "model_top_30m.pth", False, "stone_tiles", 0.00695, 800, 600, 0.7, 225, 10000, 2, 0.4)
-    VERTICAL = ("vertical", "model/model_vertical.pth", False, "vertical_tiles", 0.003, 1200, 1000, 0.3, 200, 4000, 0, 0.4)
-    PAPER = ("paper", "model/model_paper.pth", False, "paper_tiles", 0.00695 / 1.5, 1200, 1000, 0.7, 100, 10000, 0, 0.4)
-    MOSAIC = ("mosaic", "model/model_mosaic.pth", False, "mosaic_tiles", 0.00035, 800, 600, 0.3, 0.05, 20, 0, 0.4, True)
-    EXCAVATION = ("excavation", "model/model_excavation.pth", False, "excavation_tiles", 0.002, 1200, 900, 0.3, 10, 4000, 0, 0.4)
-    FLINT = ("flint", "model/model_flint.pth", False, "flint_tiles", 0.00014, 800, 600, 0.5, 0.05, 80, 0, 0.7)
+class ModelType:
+    # WALLS = ("walls", "model/model_walls.pth", True, "wall_tiles", 0.00695 * 4, 800, 600, 0.7, 225, 1000000, 2, 0.4)
+    # STONE = ("stone", "model_top_30m.pth", False, "stone_tiles", 0.00695, 800, 600, 0.7, 225, 10000, 2, 0.4)
+    # VERTICAL = ("vertical", "model/model_vertical.pth", False, "vertical_tiles", 0.003, 1200, 1000, 0.3, 200, 4000, 0, 0.4)
+    # PAPER = ("paper", "model/model_paper.pth", False, "paper_tiles", 0.00695 / 1.5, 1200, 1000, 0.7, 100, 10000, 0, 0.4)
+    # MOSAIC = ("mosaic", "model/model_mosaic.pth", False, "mosaic_tiles", 0.00035, 800, 600, 0.3, 0.05, 20, 0, 0.4, True)
+    # EXCAVATION = ("excavation", "model/model_excavation.pth", False, "excavation_tiles", 0.002, 1200, 900, 0.3, 10, 4000, 0, 0.4)
+    # FLINT = ("flint", "model/model_flint.pth", False, "flint_tiles", 0.00014, 800, 600, 0.5, 0.05, 80, 0, 0.7)
 
-    def __init__(self, name, model, is_walls, tiles_folder, detection_scale, tile_size, stride, max_overlap
-                 ,min_size, max_size, margins, score, oklab=False):
-        self.label = name
-        self.model_name = model
-        self.is_walls = is_walls
-        self.tiles_folder = tiles_folder
+    def __init__(self, json_file: Path):
+        with open(json_file) as json_data:
+            data = json.load(json_data)
+
+        self.label = data["name"]
+        self.file = Path(json_file.parent, data["file"])
+        self.tiles_folder = P
         self.detection_scale = detection_scale
         self.tile_size = tile_size
         self.stride = stride
@@ -135,7 +135,6 @@ class ModelType (Enum):
         self.detection_score = score
         self.oklab = oklab
 
-        Config.models[self.label] = self
 
     def model(self) -> Path:
         return Path(config.models_folder, self.model_name)

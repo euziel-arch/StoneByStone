@@ -96,14 +96,7 @@ def cl_create_tiles(args: argparse.Namespace):
     tiles_splitter.create_tiles(
         input_image=tif,
         output_folder=Path(output_folder, args.stones_model_type.tiles_folder), overwrite=args.f, multi_tiles_params=multi_scale, create_thumbnail=True, zones=zones)
-    if not args.skip_walls:
-        print("creating wall tiles")
-        tile_params = [create_tiles_params(ModelType.WALLS.detection_scale, tfw, args.crs,
-                     margin_top_meters=margin_top, margin_left_meters=margin_left,
-                     margin_right_meters=margin_right, marging_bottom_meters=margin_bottom)]
-        tiles_splitter.create_tiles(
-            input_image=tif,
-            output_folder=Path(output_folder, ModelType.WALLS.tiles_folder), overwrite=args.f, multi_tiles_params=tile_params, create_thumbnail=False)
+
 
 
 
@@ -124,7 +117,7 @@ def get_transforms(model: ModelType) -> Compose:
     _transforms = [
         transforms.RandomHorizontalFlip(p=0.5),
         transforms.RandomVerticalFlip(p=0.5),
-        transforms.RandomAffine(degrees=10 if model == ModelType.VERTICAL else 180, translate=(0.1, 0.1), scale=(0.8, 1.2))
+        transforms.RandomAffine(degrees=10 if model.model_name == "vertical" else 180, translate=(0.1, 0.1), scale=(0.8, 1.2))
     ]
 
     return transforms.Compose(_transforms)
@@ -154,10 +147,10 @@ def cl_generate_annotations(args: argparse.Namespace):
     input_folder: Path = args.input
     verify_paths([input_folder])
     config.tiles_params = TilesParams.from_file(Path(input_folder, "tile.json"))[0]
-    if args.stones_model_type == ModelType.VERTICAL:
-        images_meta = config.tiles_params.images_meta
-        for m in images_meta.values():
-            m["rotation"] = 0
+    # if args.stones_model_type == ModelType.VERTICAL:
+    #     images_meta = config.tiles_params.images_meta
+    #     for m in images_meta.values():
+    #         m["rotation"] = 0
     config.set_min_max_shape_area_cm2(args.stone_min_sizes[0], args.stone_max_sizes[0])
     res = detect_shapes(input_folder, model_type=args.stones_model_type, keep_gt_data=True, for_training_generation=True,
                         score_threshold=args.stone_score_threshold, max_overlap=args.max_overlap, batch_size=2, keep_large_stones_before_merge=False)
@@ -206,7 +199,6 @@ def cl_infer(args: argparse.Namespace) -> Path:
     if not input_folder.is_dir():
         input_folder = input_folder.parent
     stone_tiles = Path(input_folder, args.stones_model_type.tiles_folder)
-    wall_tiles = Path(input_folder, ModelType.WALLS.tiles_folder)
     output_folder = input_folder
     verify_paths([stone_tiles, Path(stone_tiles, "tile.json"), output_folder])
     walls_file = Path(output_folder, f"{site_name}_walls.gpkg")
@@ -215,16 +207,6 @@ def cl_infer(args: argparse.Namespace) -> Path:
     # heatmap_file = Path(output_folder, f"{site_name}_heatmap.tiff")
     fig_file = Path(output_folder, f"{site_name}_fig.jpg")
     site_stats = SiteStats(site_name)
-    if not args.skip_walls:
-        verify_paths([wall_tiles, Path(stone_tiles, "tile.json")])
-        if overwrite_or_create_file(walls_file, args):
-            print("Detecting walls")
-            config.tiles_params = TilesParams.from_file(Path(wall_tiles, "tile.json"))[0]
-            config.set_min_max_shape_area_cm2(args.wall_min_size, args.wall_max_size)
-            res = detect_shapes(wall_tiles, model_type=ModelType.WALLS, keep_gt_data=False,
-                              for_training_generation=False, score_threshold=args.wall_score_threshold, max_overlap=args.max_overlap, batch_size=args.batch_size,
-                                keep_large_stones_before_merge=args.keep_large_stones_before_merge)
-            res.polygons.to_file(str(walls_file))
     if overwrite_or_create_file(stones_file, args):
         polygons = []
         multi_params = TilesParams.from_file(Path(stone_tiles, "tile.json"))
@@ -370,8 +352,7 @@ def cl_train_evaluate(args: argparse.Namespace, action: str):
     input_folder: Path = args.input
     evaluate = action == "evaluate"
     stone_tiles_folder = Path(input_folder, args.stones_model_type.tiles_folder)
-    wall_tiles_folder = Path(input_folder, ModelType.WALLS.tiles_folder)
-    verify_paths([input_folder, stone_tiles_folder, wall_tiles_folder])
+    verify_paths([input_folder, stone_tiles_folder])
     if evaluate:
         print("evaluating", args.stones_model_type)
     else:
@@ -427,8 +408,6 @@ def run_actions_per_file(args: argparse.Namespace, shape_files: list[Path]):
 
 def process_args(args: argparse.Namespace):
     args.f = True
-    if args.crs_israel:
-        args.crs = "EPSG:2039"
     print(args)
     args.skip_walls = True
     args.stones_model_type = config.models[args.model]
@@ -454,11 +433,13 @@ def process_args(args: argparse.Namespace):
     if args.action[-1] == "merge":
         cl_merge_shapes(args, shape_files)
 
-
+class BridgeArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError(message)
 
 async def process_args_from_b4j(args:list):
-    parsed_args = parse_args(args)
     try:
+        parsed_args = parse_args(args)
         task = asyncio.create_task(asyncio.to_thread(process_args, parsed_args))
         while not task.done():
             await asyncio.sleep(0.5)
@@ -466,12 +447,12 @@ async def process_args_from_b4j(args:list):
             for pbar in tqdms:
                 print(pbar.n, pbar.total, type(pbar), "size", len(tqdms))
         await task
-    except Exception:
+    except Exception as e:
         traceback.print_exc()
         raise
 
 def parse_args(args: list = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="StonesTracker", description="Tool to detect stones and walls")
+    parser = BridgeArgumentParser(prog="StoneByStone", description="Tool to detect stones")
     parser.add_argument("-f", action="store_true", help="Force overwriting of output file")
     parser.add_argument("action", nargs="+",
                         choices=["create_tiles", "evaluate", "train", "infer", "generate_annotations", "merge",
@@ -479,9 +460,9 @@ def parse_args(args: list = None) -> argparse.Namespace:
                             , "rescale_annotated", "create_raster", "analyze_scores", "planes_to_tifs",
                                  "project_planes"], help="Action to perform")
     parser.add_argument("-input", nargs="+", type=Path, help="Input folder or file")
+    parser.add_argument("-output", type=Path, help="Output file")
     parser.add_argument("-crs", default="EPSG:32636",
                         help="Coordinate reference system to use when creating the tiles. Defaults to EPSG:32636")
-    parser.add_argument("-crs_israel", action="store_true")
     parser.add_argument("-shp", action="store_true")
     parser.add_argument("-margin_left", default=None, type=float, help="Margin in meters for the tiles creation.")
     parser.add_argument("-margin_top", default=None, type=float, help="Margin in meters for the tiles creation.")
@@ -495,17 +476,9 @@ def parse_args(args: list = None) -> argparse.Namespace:
                         help="Maximum stone size to infer in cm2. Defaults to 10000 (100 * 100)")
     parser.add_argument("-stone_detection_scales", nargs="+", default=[], type=float,
                         help="Tiles target scales. Defaults to 0.00695 for stones and 0.003 for vertical")
-    parser.add_argument("-wall_min_size", default=225, type=float,
-                        help="Minimum wall size to infer in cm2. Defaults to 225")
-    parser.add_argument("-wall_max_size", default=1000000, type=float,
-                        help="Maximum wall size to infer in cm2. Defaults to 1000000")
-    parser.add_argument("-wall_score_threshold", default=0.6, type=float,
-                        help="Wall score threshold for detection. Defaults to 0.6")
     parser.add_argument("-stone_score_threshold", type=float, default=0.0, help="Stone score threshold for detection.")
     parser.add_argument("-stone_iou_threshold", default=0.5, type=float,
                         help="Stone IOU threshold for evaluation. Defaults to 0.5")
-    parser.add_argument("-wall_covered_threshold", default=0.5, type=float,
-                        help="Wall covered threshold for evaluation. Defaults to 0.5")
     parser.add_argument("-training_epochs", default=200, type=int, help="Number of training epochs. Defaults to 200")
     parser.add_argument("-force_cpu", default=False, action="store_true",
                         help="Skip detection of CUDA supported GPU and use CPU")
@@ -524,10 +497,6 @@ def parse_args(args: list = None) -> argparse.Namespace:
     parser.add_argument("-batch_size", default=8, type=int, help="Inference batch size")
     parser.add_argument("-scale_bar_cm", default=50.0, type=float,
                         help="Size of measured scale bar in cm. Default is 50 cm.")
-    parser.add_argument("-site_center", default=[], nargs="+", type=float,
-                        help="Site center for scores analysis <x>, <y>.")
-    parser.add_argument("-analyze_files", default=[], nargs="+", type=str,
-                        help="Input files for scores analysis: <insulas>, <households>, <facades>, <wall points>, <wall stones>, <surface stones>, <tile.json>.")
     parser.add_argument("-zones_file", type=Path, help="File with target polygons. Margins will be ignored if set.")
     return parser.parse_args(args)
 

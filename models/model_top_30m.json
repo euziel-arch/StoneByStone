@@ -1,0 +1,12 @@
+{
+	"name": "top_30m",
+	"description": "Detects stones in drone-derived orthomosaics from flights at 25–30 m above ground. GSD: ~0.7 cm/pixel.",
+	"scale": 0.695,
+	"tile_size": 800,
+	"tile_stride": 600,
+	"max_overlap": 0.7,
+	"min_stone_size_cm2": 225,
+	"max_stone_size_cm2": 100000,
+	"default_score": 0.4,
+	"file": "model_top_30m.pth"
+}

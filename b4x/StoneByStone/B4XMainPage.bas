@@ -13,42 +13,54 @@ Version=9.85
 'Open global Python shell - make sure to set the path under Tools - Configure Paths. Do not update the internal package.
 'ide://run?File=%B4J_PYTHON%\..\WinPython+Command+Prompt.exe
 
-Sub Class_Globals
+Public Sub Class_Globals
 	Private Root As B4XView
 	Private xui As XUI
 	Private SplitPane1 As SplitPane
 	Private splitVertical As SplitPane
 	Private txtImageFile As B4XFloatTextField
-	
-	Private Dialog As B4XDialog
+	Private txtImageFileDD As DragDropFloatField
+	Public Dialog As B4XDialog
 	Private txtDialog As B4XFloatTextField
 	Private txtLogs As B4XView
 	Private AnotherProgressBar1 As AnotherProgressBar
 	Private lblLogs As B4XView
 	Private Settings As Map = CreateMap()
-	Private txtCRS As B4XFloatTextField
-	Private btnCRS As B4XView
-	Public crsSearch As B4XSearchTemplate
+	
 	Private btnBrowseImage As B4XView
-	Private SelectedCRS As String
 	Public PythonManager As PythonManager 'ignore
-	Type SBSImage (Path As String, Size As Long, ScaleCM As Double, Width As Int, Height As Int, _
-		Scaled As B4XBitmap, Left As Double, Top As Double, CRS As Int, ImageTime As Long, Hash As String, _
-		WorkingFolder As String)
+	
+	Type Model (Path As String, Name As String, Description As String, Scale As Double, _
+		MinStoneSize As Int, MaxStoneSize As Int, DefaultScore As Double)
 	Public Image As SBSImage
 	Private fcPython, fcImage As FileChooser
 	Private BasePanel As B4XView
-	Private zoom As ZoomManager
-	Private DragAndDrop1 As DragAndDrop
+	Public zoom As ZoomManager
+	
 	Public Objects As Map
-End Sub
-
-Public Sub Initialize
+	Public MenuItems As Map
+	Private MenuBar1 As MenuBar
+	Private ProgressBarCounter As Int
+	Private cmbModels As ComboBox
+	Private Label1 As B4XView
+	Private lblModelDescription As B4XView
+	Private lblSplitInstructions As B4XView
+	Private txtScale1 As B4XFloatTextField
+	Private txtScale2 As B4XFloatTextField
+	Private btnSplit As B4XView
+	Private pnlSplit As B4XView
+	Public StoneByStoneFolder As String
+	Public Models As Map = CreateMap()
+	Public SelectedModel As Model
 	
 End Sub
 
+Public Sub Initialize
+End Sub
+
 'This event will be called once, before the page becomes visible.
-Private Sub B4XPage_Created (Root1 As B4XView)
+Public Sub B4XPage_Created (Root1 As B4XView)
+	StoneByStoneFolder = FindRootFolder
 	Root = Root1
 	B4XPages.GetNativeParent(Me).Icon = xui.LoadBitmap(File.DirAssets, "icon.png")
 	B4XPages.GetNativeParent(Me).Stylesheets.Add(File.GetUri(File.DirAssets, "menu.css"))
@@ -65,14 +77,13 @@ Private Sub B4XPage_Created (Root1 As B4XView)
 	If File.Exists(xui.DefaultFolder, "settings.txt") Then
 		Settings = File.ReadString(xui.DefaultFolder, "settings.txt").As(JSON).ToMap
 		PythonManager.PythonPath = Settings.GetDefault("python_path", "")
-		SelectedCRS = Settings.GetDefault("crs", "")
-		txtCRS.Text = SelectedCRS
 	End If
-	txtImageFile.LargeLabelTextSize = 13
-	txtImageFile.SmallLabelTextSize = 12
-	txtImageFile.Update
+	For Each txt As B4XFloatTextField In Array(txtImageFile, txtScale1, txtScale2)
+		txt.LargeLabelTextSize = 13
+		txt.SmallLabelTextSize = 12
+		txt.Update
+	Next
 	txtImageFile.TextField.As(TextField).Editable = False
-	txtCRS.TextField.As(TextField).Editable = False
 	Dialog.Initialize(Root)
 	Dialog.Title = "StoneByStone"
 	Dialog.BackgroundColor = xui.Color_White
@@ -80,31 +91,86 @@ Private Sub B4XPage_Created (Root1 As B4XView)
 	Dialog.BorderColor = xui.Color_Gray
 	Dialog.ButtonsTextColor = 0xFF007DC3
 	PythonManager.Start
+	MenuItems.Initialize
+	CollectMenuItems(MenuBar1.Menus)
 	UpdateState
 	Sleep(0)
 	txtLogs.RequestFocus
-	DragAndDrop1.Initialize(Me)
-	DragAndDrop1.MakeDragTarget(txtImageFile.mBase, "DropTarget")
-	crsSearch.Initialize
+	txtImageFileDD.Initialize(Me, "txtImageFileDD", Array("jpg", "png", "tif", "tiff"), txtImageFile)
+End Sub
+
+Private Sub FindRootFolder As String
+	Dim CurrentFolder As String = File.DirApp
+	For i = 1 To 10
+		If File.Exists(CurrentFolder, "models") And File.Exists(CurrentFolder, "python") Then
+			Return CurrentFolder
+		End If
+		CurrentFolder = File.GetFileParent(CurrentFolder)
+	Next
+	ThrowException("Cannot find root folder.")
+	Return ""
 End Sub
 
 Public Sub UpdateState
-	btnCRS.Enabled = PythonManager.PythonReady
 	btnBrowseImage.Enabled = PythonManager.PythonReady
+	txtImageFileDD.Enabled = btnBrowseImage.Enabled
+	MenuItems.Get("geotiff").As(MenuItem).Enabled = Image.ManualSetCRS
+	MenuItems.Get("working_folder").As(MenuItem).Enabled = Image.WorkingFolder <> ""
+	If pnlSplit.Visible = False And Image.ZonesSet Then
+		pnlSplit.SetVisibleAnimated(500, True)
+		ShowSplitTask
+	Else
+		pnlSplit.Visible = Image.ZonesSet
+	End If
+	btnSplit.Enabled = Initialized(SelectedModel) And IsNumber(txtScale1.Text) And (txtScale2.Text = "" Or IsNumber(txtScale2.Text))
 End Sub
-
 
 
 Private Sub B4XPage_Background
-	If Initialized(PythonManager.Py) Then PythonManager.Py.KillProcess
+	If Initialized(PythonManager.Py) Then 
+		PythonManager.ClosingProgram = True
+		PythonManager.Py.KillProcess
+	End If
 End Sub
 
 Private Sub MenuBar1_Action
-	Dim MenuText As String = Sender.As(MenuItem).Text
-	Select MenuText
-		Case "_Python Path"
+	Dim Tag As String = Sender.As(MenuItem).Tag
+	Select Tag
+		Case "python_path"
 			SelectPythonPath
+		Case "geotiff"
+			PythonManager.GenerateTiff(Image)
+		Case "restart_python"
+			PythonManager.Restart
+		Case "working_folder"
+			Dim fx As JFX
+			fx.ShowExternalDocument(File.GetUri(Image.WorkingFolder, ""))
 	End Select
+End Sub
+
+Private Sub ShowSplitTask
+	Dim ModelFolder As String = File.Combine(StoneByStoneFolder, "models")
+	Models.Clear
+	cmbModels.Items.Clear
+	For Each JsonFile As String In FileUtils.ListFiles(ModelFolder, Array(".json"))
+		Dim data As Map = File.ReadString(ModelFolder, JsonFile).As(JSON).ToMap
+		Dim m As Model
+		m.Initialize
+		m.DefaultScore = data.Get("default_score")
+		m.Description = data.Get("description")
+		m.MaxStoneSize = data.Get("max_stone_size_cm2")
+		m.MinStoneSize = data.Get("min_stone_size_cm2")
+		m.Name = data.Get("name")
+		m.Path = File.Combine(ModelFolder, data.Get("file"))
+		m.Scale = data.Get("scale")
+		Models.Put(m.Name, m)
+		cmbModels.Items.Add(m.Name)
+	Next
+	If Initialized(SelectedModel) And Models.ContainsKey(SelectedModel.Name) Then
+		cmbModels.SelectedIndex = cmbModels.Items.IndexOf(SelectedModel.Name)
+	Else
+		Dim SelectedModel As Model
+	End If
 End Sub
 
 Private Sub SelectPythonPath
@@ -145,6 +211,7 @@ Public Sub MyLog(s As String)
 		txtLogs.Text = txtLogs.Text.SubString(txtLogs.Text.Length - 4000)
 	End If
 	txtLogs.SelectionStart = txtLogs.Text.Length
+	Log(s)
 End Sub
 
 Private Sub SaveSettings
@@ -158,7 +225,6 @@ Private Sub btnBrowseImage_Click
 	End If
 	If txtImageFile.Text <> "" Then
 		fcImage.InitialDirectory = File.GetFileParent(txtImageFile.Text)
-		fcImage.InitialFileName = File.GetName(txtImageFile.Text)
 	End If
 	Dim img As String = fcImage.ShowOpen(B4XPages.GetNativeParent(Me))
 	If img = "" Then Return
@@ -166,24 +232,20 @@ Private Sub btnBrowseImage_Click
 	LoadImage(img)
 End Sub
 
+Private Sub txtImageFileDD_DragDropped
+	LoadImage(Sender.As(DragDropFloatField).txtField.Text)
+End Sub
+
 Private Sub LoadImage(Path As String)
+	zoom.ClearBitmap
 	Dim simg As SBSImage
-	simg.Initialize
-	simg.Path = Path
-	simg.Size = File.Size(Path, "")
-	simg.ImageTime = File.LastModified(Path, "")
-	simg.Hash = CalcHash(simg)
+	simg.Initialize(Path)
 	Image = simg
-	MyLog($"Loading: ${simg.Path}"$)
-	simg.WorkingFolder = File.Combine(File.GetFileParent(Image.Path), "SBS")
-	File.MakeDir(simg.WorkingFolder, "")
+	
 	ShowIndeterminateProgress
 	Wait For (PythonManager.LoadAndScaleImage(Image)) Complete (Success As Boolean)
-	If Success And Initialized(Image.Scaled) Then
-		If Image.CRS <> 0 Then 
-			txtCRS.Text = "EPSG:" & Image.CRS
-			MyLog("Image CRS: " & txtCRS.Text)
-		End If
+	If Success And Initialized(Image.ScaledImage) Then
+		MyLog("Image CRS: " & PythonManager.CrsCodeToDescription(Image.EPSG_Code))
 		If Image.ScaleCM = 0 Then
 			MyLog("Image scale unknown. Manually set scale.")
 		Else
@@ -191,100 +253,54 @@ Private Sub LoadImage(Path As String)
 		End If
 		zoom.SetBitmap
 	End If
+	UpdateState
 	HideProgress
 End Sub
 
-Private Sub CalcHash (img As SBSImage) As String
-	Dim s As String = img.Path & img.ImageTime
-	Dim hash As Int = s.As(JavaObject).RunMethod("hashCode")
-	Dim bc As ByteConverter
-	s = bc.HexFromBytes(bc.IntsToBytes(Array As Int(hash)))
-	Return s
-End Sub
 
 
 Public Sub ShowIndeterminateProgress
-	AnotherProgressBar1.SetValueNoAnimation(100)
+	ProgressBarCounter = ProgressBarCounter + 1
+	If ProgressBarCounter = 1 Then
+		AnotherProgressBar1.SetValueNoAnimation(100)
+	End If
 	AnotherProgressBar1.Visible = True
 End Sub
 
-Public Sub HideProgress
-	AnotherProgressBar1.Visible = False
-End Sub
-
-Private Sub btnCRS_Click
-	If NotInitialized(crsSearch.AllItems) Or crsSearch.AllItems.Size = 0 Then
-		ShowIndeterminateProgress
-		Wait For (PythonManager.FillCRS) Complete (Success As Boolean)
-		HideProgress
-	End If
-	Dim TextColor As Int = 0xFF5B5B5B
-	crsSearch.Resize(600, 400)
-	crsSearch.SearchField.TextField.TextColor = TextColor
-	crsSearch.SearchField.NonFocusedHintColor = TextColor
-	crsSearch.CustomListView1.sv.ScrollViewInnerPanel.Color = 0xFFDFDFDF
-	crsSearch.CustomListView1.sv.Color = Dialog.BackgroundColor
-	crsSearch.CustomListView1.DefaultTextBackgroundColor = xui.Color_White
-	crsSearch.CustomListView1.DefaultTextColor = TextColor
-	If crsSearch.SearchField.lblV.IsInitialized Then crsSearch.SearchField.lblV.TextColor = TextColor
-	If crsSearch.SearchField.lblClear.IsInitialized Then crsSearch.SearchField.lblClear.TextColor = TextColor
-	Dim rs As Object = Dialog.ShowTemplate(crsSearch, "", "", "Cancel")
-	Wait For (rs) Complete (Result As Int)
-	If Result = xui.DialogResponse_Positive Then
-		txtCRS.Text = crsSearch.SelectedItem
-		SelectedCRS = txtCRS.Text
-		MyLog("Selected CRS: " & SelectedCRS)
-		Settings.Put("crs", SelectedCRS)
-		SaveSettings
-		UpdateState
+Public Sub HideProgress (Reset As Boolean = False)
+	ProgressBarCounter = Max(0, ProgressBarCounter - 1)
+	If Reset Then ProgressBarCounter = 0
+	If ProgressBarCounter = 0 Then
+		AnotherProgressBar1.Visible = False
 	End If
 End Sub
 
 
 
-Private Sub btnScale_Click
-	
+Private Sub CollectMenuItems(Items As List)
+	For Each mi As MenuItem In Items
+		If mi.Tag <> Null And mi.Tag <> "" Then MenuItems.Put(mi.Tag, mi)
+		If mi Is Menu Then
+			Dim mn As Menu = mi
+			CollectMenuItems(mn.MenuItems)
+		End If
+	Next
 End Sub
 
-Sub DropTarget_DragEntered(e As DragEvent)
-	Dim clr As Int
-	If IsValidDropEvent(e) Then
-		clr = xui.Color_Green
-	Else
-		clr = xui.Color_Red
-	End If
-	txtImageFile.TextField.SetColorAndBorder(xui.Color_White, 4dip, clr, 0)
+Private Sub cmbModels_ValueChanged (Value As Object)
+	If Value = Null Then Return
+	Dim m As Model = Models.Get(Value)
+	lblModelDescription.Text = m.Description
+	SelectedModel = m
+	UpdateState
 End Sub
 
-Sub DropTarget_DragExited(e As DragEvent)
-	txtImageFile.TextField.SetColorAndBorder(xui.Color_White, 1dip, xui.Color_LightGray, 2dip)
+Private Sub btnSplit_Click
+	Image.StoredValues.Put("model", SelectedModel.Name)
+	Image.StoredValues.Put("scale1", txtScale1.Text)
+	Image.StoredValues.Put("scale2", txtScale2.Text)
 End Sub
 
-Sub DropTarget_DragOver(e As DragEvent)
-	If IsValidDropEvent(e) Then e.AcceptTransferModes(TransferMode.COPY)
-End Sub
-
-Sub IsValidDropEvent(e As DragEvent) As Boolean
-	If e.GetDragboard.HasFiles Then
-		Dim files As List = e.GetDragboard.GetFiles
-		Try
-			If files.Size = 1 And File.Exists(files.get(0), "") Then
-				Return btnBrowseImage.Enabled
-			End If
-		Catch
-			Log(LastException)
-		End Try
-	End If
-	Return False
-End Sub
-
-Sub DropTarget_DragDropped(e As DragEvent)
-	Dim filename As String = e.GetDragboard.GetFiles.Get(0)
-	Try
-		txtImageFile.Text = filename
-	Catch
-		Log(LastException)
-	End Try
-	e.SetDropCompleted(True)
-	LoadImage(filename)
+Private Sub txtScale_TextChanged (Old As String, New As String)
+	UpdateState
 End Sub

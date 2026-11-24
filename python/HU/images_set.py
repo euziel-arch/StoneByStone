@@ -163,23 +163,18 @@ class ImagesSetManager:
                 dst.write(arr[:, :, 2], 3)
 
     @classmethod
-    def img_to_tif(cls, args: argparse.Namespace, loaded_img: Optional[Image] = None):
+    def img_to_tif(cls, args: argparse.Namespace):
         if not args.crs:
             raise Exception("crs is missing")
         if len(args.img_spec) != 4:
             raise Exception("img_spec should be 4 elements: scale (meters), scale (pixels), left coordinate, top coordinate")
         img_file: Path = args.input
-        if not img_file.is_file() and loaded_img is None:
-            raise Exception(f"{img_file} is not a file")
-        target_file = img_file.with_suffix(".tif")
-        import main
-        if not main.overwrite_or_create_file(target_file, args):
-            return
+        target_file: Path = args.output
         meters_per_pixel = args.img_spec[0] / args.img_spec[1]
         if meters_per_pixel > 0.1:
             raise Exception(f"{meters_per_pixel} is too big. Check img_spec")
         Image.MAX_IMAGE_PIXELS = None
-        img = np.array(Image.open(img_file) if loaded_img is None else loaded_img)
+        img = np.array(Image.open(img_file))
         if img.ndim == 2:
             img = img[:, :, np.newaxis]
         w = img.shape[1]

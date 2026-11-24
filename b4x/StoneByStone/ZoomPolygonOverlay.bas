@@ -18,16 +18,13 @@ Sub Class_Globals
 	Public Tag As Object
 	Public ImageView As B4XView
 	Private pnl As B4XView
-	Public pnlBackground As B4XView
-	Private IVOffsetX, IVOffsetY As Float
-	Private ImageRatio As Float
+	Private ImageRatio As Double
 	#if B4A
 	Private ScaleDetector As JavaObject
 	Private PrevSpan As Float
 	#Else If B4i
 	Private PreNumberOfTouches As Int
 	#End If
-	Private TouchDown As Boolean
 	Private pnlBGStartPoint, pnlStartPoint As POPoint
 	Public ClickThreshold As Int = 200
 	Private ClickStart As Long
@@ -36,17 +33,19 @@ Sub Class_Globals
 	Public cvsFG, cvsBG As B4XCanvas
 	Type POPoint (X As Double, Y As Double)
 	Type POPolygon (Points As List)
-	Private CurrentPolygon As POPolygon
+	Public CurrentPolygon As POPolygon
 	Public PointColor, LineColor, FillColor, TempLineColor As Int
-	Public PointRadius, LineWidth As Float
+	Public PointRadius, LineWidth As Double
 	Public Polygons As List
 	Private Const FirstPointDistance As Double = 8
 	Public ImageSize As POPoint
 	Private ImageScale As Double
 	Private FirstMoveDone As Boolean
 	Private CurrentMousePoint As POPoint
+	Private ImageOffset As POPoint
 	Public PolygonMode As Boolean
 	Public ZoomManager As ZoomManager 'ignore
+	Public NoDrawing As Boolean
 End Sub
 
 Public Sub Initialize (Callback As Object, EventName As String)
@@ -59,18 +58,16 @@ Public Sub DesignerCreateView (Base As Object, Lbl As Label, Props As Map)
 	mBase = Base
 	Tag = mBase.Tag
 	mBase.Tag = Me
-	pnlBackground = xui.CreatePanel("")
 	mBase.SetColorAndBorder(mBase.Color, 0, 0, 0)
 	Dim IV As ImageView
 	IV.Initialize("")
 	ImageView = IV
 	pnl = xui.CreatePanel("pnl")
 	mBase.AddView(pnl, 0, 0, mBase.Width, mBase.Height)
-	pnl.AddView(pnlBackground, 0, 0, mBase.Width, mBase.Height)
-	pnlBackground.AddView(ImageView, 0, 0, mBase.Width, mBase.Height)
+	pnl.AddView(ImageView, 0, 0, mBase.Width, mBase.Height)
 	cvsFG.Initialize(pnl)
 	cvsBG.Initialize(pnl)
-	pnlBackground.SendToBack
+	ImageView.SendToBack
 	#if B4J
 	Dim jo As JavaObject = pnl
 	Dim ScrollEvent As JavaObject = jo.CreateEventFromUI("javafx.event.EventHandler", "ScrollChanged", Null)
@@ -108,20 +105,20 @@ Private Sub ScrollChanged_Event (MethodName As String, Args() As Object) As Obje
 	If MethodName = "handle" Then
 		Dim ev As JavaObject = Args(0)
 		Dim delta As Float = ev.RunMethod("getDeltaY", Null)
-		Dim zoom As Float
+		Dim Zoom As Float
 		If delta > 0 Then
-			zoom = 1.1
+			Zoom = 1.1
 		Else
-			zoom = 0.9
+			Zoom = 0.9
 		End If
-		ZoomChanged(ev.RunMethod("getX", Null), ev.RunMethod("getY", Null), zoom)
+		ZoomChanged(CreatePOPoint(ev.RunMethod("getX"), ev.RunMethod("getY")), Zoom)
 	End If
 	Return Null
 End Sub
 #end if
 
 Public Sub SetBitmap(bmp As B4XBitmap)
-	If bmp.IsInitialized = False Then
+	If Initialized(bmp) = False Then
 		ImageView.SetBitmap(Null)
 		Return
 	Else
@@ -133,129 +130,75 @@ Public Sub SetBitmap(bmp As B4XBitmap)
 	iv.Gravity = Gravity.FILL
 	#End If
 	ImageRatio = bmp.Width / bmp.Height
-	Reset
+	Dim ivr As Double = mBase.Width / mBase.Height
+	Dim ivWidth, ivHeight As Int
+	If ImageRatio > ivr Then 'image wider than parent
+		ivWidth = mBase.Width
+		ivHeight = Round(ivWidth / ImageRatio)
+		ImageOffset = CreatePOPoint(0, mBase.Height / 2 - ivHeight / 2)
+	Else
+		ivHeight = mBase.Height
+		ivWidth = Round(ivHeight * ImageRatio)
+		ImageOffset = CreatePOPoint(mBase.Width / 2 - ivWidth / 2, 0)
+	End If
+	ImageScale = ivWidth / ImageSize.X
+	SetImageViewLayout
 End Sub
 
 Public Sub Base_Resize (Width As Double, Height As Double)
 	pnl.SetLayoutAnimated(0, 0, 0, Width, Height)
 	cvsFG.Resize(Width, Height)
 	cvsBG.Resize(Width, Height)
-	Reset
+	DrawOverlay
 End Sub
 
-Private Sub Reset
-	pnlBackground.SetLayoutAnimated(0, 0, 0, mBase.Width, mBase.Height)
-	If ImageView.GetBitmap.IsInitialized Then
-		Dim ContainerWidth As Int = mBase.Width
-		Dim ContainerHeight As Int = mBase.Height
-		Dim ivr As Float = ContainerWidth / ContainerHeight
-		If ImageRatio > ivr Then
-			IVOffsetX = 0
-			IVOffsetY = (ContainerHeight - 1 / ImageRatio * ContainerWidth) / 2 / ContainerHeight
-		Else
-			IVOffsetY = 0
-			IVOffsetX = (ContainerWidth - ImageRatio * ContainerHeight) / 2 / ContainerWidth
-		End If
-		Dim left As Int = pnlBackground.Width * IVOffsetX
-		Dim top As Int = pnlBackground.Height * IVOffsetY
-		ImageView.SetLayoutAnimated(0, left, top, pnlBackground.Width - 2 * left, pnlBackground.Height - 2 * top)
-		ImageScale = ImageSize.X / ImageView.Width
-	Else
-		ImageView.SetLayoutAnimated(0, 0, 0, mBase.Width, mBase.Width)
-		ImageScale = 0
-	End If
-	Refresh
+Private Sub SetImageViewLayout
+	ImageView.SetLayoutAnimated(0, ImageOffset.X, ImageOffset.Y, ImageScale * ImageSize.X, ImageScale * ImageSize.Y)
+	DrawOverlay
 End Sub
 
-#if B4A
-Private Sub TouchListener_Event (MethodName As String, Args() As Object) As Object
-	if MethodName <> "onTouch" Then Return Null
-	Dim MotionEvent As JavaObject = Args(1)
-	If 1 = MotionEvent.RunMethod("getPointerCount", Null) Then
-		Dim action As Int = MotionEvent.RunMethod("getAction", Null)
-		If action = 0 Then ClickStart = DateTime.Now
-		pnl_Touch(action, MotionEvent.RunMethod("getX", Null), MotionEvent.RunMethod("getY", Null))
-	End If
-	ScaleDetector.RunMethod("onTouchEvent", Array(MotionEvent))
-	Return True
+Private Sub PnlToWorld (Screen As POPoint) As POPoint
+	Return CreatePOPoint((Screen.X - ImageOffset.X) / ImageScale, _
+		(Screen.Y - ImageOffset.Y) / ImageScale)
 End Sub
 
-Private Sub ScaleListener_Event (MethodName As String, Args() As Object) As Object
-	Dim ScaleGestureDetector As JavaObject = Args(0)
-	If ScaleGestureDetector.RunMethod("isInProgress", Null) = False Then
-		Return True
-	End If
-	TouchDown = False
-	Dim x As Float = ScaleGestureDetector.RunMethod("getFocusX", Null)
-	Dim y As Float = ScaleGestureDetector.RunMethod("getFocusY", Null)
-	Dim currentspan As Float = ScaleGestureDetector.RunMethod("getCurrentSpan", Null)
-	If MethodName = "onScaleBegin" Then
-		PrevSpan = currentspan
-		pnl_Touch(pnl.TOUCH_ACTION_DOWN, x, y)
-		Return True
-	Else If MethodName = "onScaleEnd" Or currentspan = 0 Then
-		Return True
-	End If
-	Dim delta As Float = Power(currentspan / PrevSpan, 2)
-	PrevSpan = currentspan
-	ZoomChanged(x, y, delta)
-	Return True
+Private Sub WorldToPnl(World As POPoint) As POPoint
+	Return CreatePOPoint(World.X * ImageScale + ImageOffset.X, _
+		World.Y * ImageScale + ImageOffset.Y)
 End Sub
-#else if B4i
-Private Sub Pinch_Event (Pinch As Object)
-	Dim rec As NativeObject = Pinch
-	Dim points() As Float = rec.ArrayFromPoint(rec.RunMethod("locationInView:", Array(pnl)))
-	Dim x As Float = points(0)
-	Dim y As Float = points(1)
-	Dim scale As Float = rec.GetField("scale").AsNumber
-	Dim NumberOfTouches As Int = rec.GetField("numberOfTouches").AsNumber
-	rec.SetField("scale", 1)
-	Dim state As Int = rec.GetField("state").AsNumber
-	Select state
-		Case 1 'began
-			DisableClickEvent = True
-		Case 2 'changed
-			If scale <> 1 Then
-				ZoomChanged(x, y, scale)
-			Else if NumberOfTouches = 1 Then
-				If PreNumberOfTouches <> 1 Then
-					pnl_Touch(pnl.TOUCH_ACTION_DOWN, x, y)
-				Else
-					pnl_Touch(pnl.TOUCH_ACTION_MOVE, x, y)
-				End If
-			End If
-		Case 3
-			DisableClickEvent = False
-	End Select
-	PreNumberOfTouches = NumberOfTouches
-End Sub
-#End If
 
 
-Private Sub ZoomChanged (x As Int, y As Int, ZoomDelta As Float)
-	Dim ivx As Float = x - pnlBackground.Left
-	Dim ivy As Float = y - pnlBackground.Top
-	ZoomDelta = Max(ZoomDelta, mBase.Width / pnlBackground.Width)
-	pnlBackground.SetLayoutAnimated(0, x - ivx * ZoomDelta, y - ivy * ZoomDelta, pnlBackground.Width * ZoomDelta, pnlBackground.Height * ZoomDelta)
+
+
+
+Private Sub ZoomChanged (MousePoint As POPoint, ZoomDelta As Float)
+	Dim MousePointWorld As POPoint = PnlToWorld(MousePoint)
+	ImageScale = ImageScale * ZoomDelta
+	ImageScale = Max(0.2, Min(4, ImageScale))
+	Dim NewPoint As POPoint = WorldToPnl(MousePointWorld)
+	ImageOffset.X = ImageOffset.X - NewPoint.X + MousePoint.X
+	ImageOffset.Y = ImageOffset.Y - NewPoint.Y + MousePoint.Y
 	SetImageViewLayout
 	pnl_Touch(pnl.TOUCH_ACTION_MOVE_NOTOUCH, CurrentMousePoint.X, CurrentMousePoint.Y)
 End Sub
 
+
 Private Sub pnl_Touch (Action As Int, X1 As Float, Y1 As Float)
 	If ImageScale = 0 Then Return
 	If Action = pnl.TOUCH_ACTION_DOWN Then
-		pnlBGStartPoint = CreatePOPoint(pnlBackground.Left, pnlBackground.Top)
+		pnlBGStartPoint = CreatePOPoint(ImageView.Left, ImageView.Top)
 		pnlStartPoint = CreatePOPoint(X1, Y1)
 		FirstMoveDone = False
 		If xui.IsB4A = False Then ClickStart = DateTime.Now
-	Else If Action = pnl.TOUCH_ACTION_MOVE And TouchDown Then
+	Else If Action = pnl.TOUCH_ACTION_MOVE Then
 		If FirstMoveDone = False And Distance(CreatePOPoint(X1, Y1), pnlStartPoint) < 100 Then Return
 		FirstMoveDone = True
-		pnlBackground.Left = Min(0.5 * mBase.Width, pnlBGStartPoint.X + 1.2 * (X1 - pnlStartPoint.X))
-		pnlBackground.Left = Max(-(pnlBackground.Width - 0.5 * mBase.Width), pnlBackground.Left)
-		pnlBackground.Top = Min(0.5 * mBase.Height, pnlBGStartPoint.Y + 1.2 * (Y1 - pnlStartPoint.Y))
-		pnlBackground.Top = Max(-(pnlBackground.Height - 0.5 * mBase.Height), pnlBackground.Top)
+			ImageOffset.x = Min(0.5 * mBase.Width, pnlBGStartPoint.X + 1.2 * (X1 - pnlStartPoint.X))
+		ImageOffset.x = Max(-(ImageView.Width - 0.5 * mBase.Width), ImageOffset.x)
+		ImageOffset.Y = Min(0.5 * mBase.Height, pnlBGStartPoint.Y + 1.2 * (Y1 - pnlStartPoint.Y))
+		ImageOffset.Y = Max(-(ImageView.Height - 0.5 * mBase.Height), ImageOffset.Y)
 		SetImageViewLayout
+
 	Else If Action = pnl.TOUCH_ACTION_MOVE_NOTOUCH Then
 		CurrentMousePoint = CreatePOPoint(X1, Y1)
 		cvsFG.ClearRect(cvsFG.TargetRect)
@@ -274,13 +217,13 @@ Private Sub pnl_Touch (Action As Int, X1 As Float, Y1 As Float)
 End Sub
 
 Private Sub pnl_MouseClicked (EventData As MouseEvent)
-	If ImageScale = 0 Then Return
+	If ImageScale = 0 or NoDrawing Then Return
 	Dim po As POPoint = CreatePOPoint(EventData.X, EventData.Y)
 	If DateTime.Now - ClickStart < ClickThreshold And Distance(po, pnlStartPoint) < 50 Then
 		Dim NewPoint As POPoint = PnlToWorld(CreatePOPoint(EventData.X, EventData.Y))
 		If EventData.ClickCount = 2 Then
 			ClosePolygon
-		Else If CurrentPolygon.Points.Size > 0 And Distance(CurrentPolygon.Points.Get(0), NewPoint) < FirstPointDistance Then
+		Else If CurrentPolygon.Points.Size > 0 And Distance(WorldToPnl(CurrentPolygon.Points.Get(0)), po) < FirstPointDistance Then
 			ClosePolygon
 		Else
 			CurrentPolygon.Points.Add(NewPoint)
@@ -291,15 +234,6 @@ Private Sub pnl_MouseClicked (EventData As MouseEvent)
 	End If
 End Sub
 
-Private Sub PnlToWorld (Screen As POPoint) As POPoint
-	Return CreatePOPoint((Screen.X - pnlBackground.Left - ImageView.Left) * ImageScale, _
-		(Screen.Y - pnlBackground.Top - ImageView.Top) * ImageScale)
-End Sub
-
-Private Sub WorldToPnl(World As POPoint) As POPoint
-	Return CreatePOPoint(World.X / ImageScale + ImageView.Left + pnlBackground.Left, _
-		World.Y / ImageScale + ImageView.Top + pnlBackground.Top)
-End Sub
 
 Private Sub DrawOverlay
 	cvsBG.ClearRect(cvsBG.TargetRect)
@@ -344,14 +278,7 @@ Public Sub ClosePolygon
 	cvsFG.ClearRect(cvsFG.TargetRect)
 End Sub
 
-Private Sub SetImageViewLayout
-	Dim left As Int = pnlBackground.Width * IVOffsetX
-	Dim top As Int = pnlBackground.Height * IVOffsetY
-	ImageView.SetLayoutAnimated(0, left, top, pnlBackground.Width - 2 * left, pnlBackground.Height - 2 * top)
-	ImageScale = ImageSize.X / ImageView.Width
-	
-	DrawOverlay
-End Sub
+
 
 #if OBJC
 - (NSObject*) CreateRecognizer{
@@ -399,4 +326,20 @@ End Sub
 Public Sub Clear
 	Polygons.Initialize
 	CancelCurrent
+End Sub
+
+Public Sub PolygonToList (p As POPolygon) As List
+	Dim res As List = B4XCollections.CreateList
+	For Each point As POPoint In p.Points
+		res.Add(CreateMap("x": point.X, "y": point.Y))
+	Next
+	Return res
+End Sub
+
+Public Sub ListToPolygon (l As List) As POPolygon
+	Dim pol As POPolygon = CreatePOPolygon
+	For Each m As Map In l 
+		pol.Points.Add(CreatePOPoint(m.Get("x"), m.Get("y")))
+	Next
+	Return pol
 End Sub

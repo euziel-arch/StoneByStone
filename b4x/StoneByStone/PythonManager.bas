@@ -14,11 +14,16 @@ Sub Class_Globals
 	Private mp As B4XMainPage
 	Private ShortSleep As Boolean
 	Private xui As XUI
+	Public CRSData As ListOfArrays
+	Public ClosingProgram As Boolean
+	Public RunningTask As Boolean
 End Sub
 
 'Initializes the object. You can add parameters to this method if needed.
 Public Sub Initialize
 	mp = B4XPages.MainPage
+	CRSData = LOAUtils.CreateEmpty(Array("code", "description"))
+	Py.Initialize
 End Sub
 
 Public Sub Start
@@ -37,68 +42,125 @@ Private Sub PythonStateLoop
 	If PythonPath = "" Then
 		mp.MyLog("Set path to python (Settings menu).")
 	End If
-	Do While True
-		If Initialized(Py) Then
+	Do While Not(ClosingProgram)
+		Try
 			Py.KillProcess
-			Sleep(1000)
-		End If
-		If PythonPath <> "" Then
-			Dim Py As PyBridge
-			Py.Initialize(Me, "Py")
-			Dim opt As PyOptions = Py.CreateOptions(PythonPath)
-			opt.PythonPath = "D:\StoneByStone\python"
-			Try
-				Py.Start(opt)
-				mp.MyLog("Starting python: " & PythonPath)
-				Wait For Py_Connected (Success As Boolean)
-			Catch
-				mp.MyLog(LastException)
-				mp.MyLog("Python path reset.")
-				PythonPath = ""
-				Success = False
-			End Try
-			If Success = False Then
-				mp.MyLog("Failed to start Python process.")
-				mp.HideProgress
-			Else
-				mp.ShowIndeterminateProgress
-				Wait For (GetPythonVersion) Complete (Version As String)
-				mp.MyLog("Connected to python process: " & Version)
-				sbs = Py.ImportModule("sbs_main")
-				config = Py.ImportModule("HU.config")
-				config.GetField("config").SetField("models_folder", "D:\StoneByStone\models")
-				pyvips = Py.ImportModule("pyvips")
-				Py.ImportModule("rasterio")
-				pyvips.Run("cache_set_max").Arg(0)
-				mp.HideProgress
-				PythonReady = True
-				mp.UpdateState
-				Wait For Py_Disconnected
-				mp.MyLog("Disconnect")
-				PythonReady = False
+			Sleep(500)
+			If PythonPath <> "" Then
+				Dim opt As PyOptions = Py.CreateOptions(PythonPath)
+				opt.PythonPath = "D:\StoneByStone\python"
+				Try
+					Py.Start(opt)
+					mp.MyLog("Starting python: " & PythonPath)
+					Wait For Py_Connected (Success As Boolean)
+				Catch
+					mp.MyLog(LastException)
+					mp.MyLog("Python path reset.")
+					PythonPath = ""
+					Success = False
+				End Try
+				If Success = False Then
+					mp.MyLog("Failed to start Python process.")
+					mp.HideProgress
+				Else
+					AfterPythonConnected
+					Wait For Py_Disconnected
+					mp.MyLog("Python disconnected")
+					PythonReady = False
+				End If
 				mp.UpdateState
 			End If
-		End If
+		Catch
+			Log(LastException)
+			mp.MyLog("Error: " & LastException.Message)
+			PythonReady = False
+			mp.UpdateState
+		End Try
 		Sleep(IIf(ShortSleep, 500, 5000))
 		ShortSleep = False
 	Loop
 End Sub
 
-Public Sub LoadAndScaleImage (img As SBSImage) As ResumableSub
-	Dim image As PyWrapper = pyvips.GetField("Image").Run("new_from_file").Arg(img.Path).ArgNamed("access", "sequential")
-	Wait For (Py.FetchObjects(Array(image.GetField("width"), image.GetField("height")))) Complete (Fetched As List)
-	img.Width = Fetched.Get(0)
-	img.Height = Fetched.Get(1)
-	mp.MyLog($"Image size: $1.0{img.Width} x $1.0{img.Height}"$)
-	If img.Path.EndsWith("tif") Or img.Path.EndsWith("tiff") Then
-		Wait For (ReadTif(img.Path).Fetch) Complete (Info As PyWrapper)
-		Dim in As List = Info.Value
-		img.CRS = in.Get(0)
-		img.ScaleCM = in.Get(1)
-		img.Left = in.Get(2)
-		img.Top = in.Get(3)
+Private Sub AfterPythonConnected
+	mp.ShowIndeterminateProgress
+	Wait For (GetPythonVersion) Complete (Version As String)
+	mp.MyLog("Connected to python process: " & Version)
+	sbs = Py.ImportModule("sbs_main")
+	config = Py.ImportModule("HU.config")
+	config.GetField("config").SetField("models_folder", "D:\StoneByStone\models")
+	pyvips = Py.ImportModule("pyvips")
+	Py.ImportModule("rasterio")
+	Py.ImportModule("pyproj.database")
+	pyvips.Run("cache_set_max").Arg(0)
+	mp.HideProgress
+	PythonReady = True
+	AddDataFrameConverter
+	mp.UpdateState
+	Wait For (FillCRS) Complete (Unused As Boolean)
+	mp.UpdateState
+End Sub
+
+Public Sub Restart
+	ShortSleep = True
+	mp.HideProgress(True)
+	Py.KillProcess
+End Sub
+
+Private Sub AddDataFrameConverter
+	Dim Pandas As PyWrapper = Py.ImportModule("pandas")
+	Dim converters As PyWrapper = Py.Bridge.GetField("comm").GetField("serializator").GetField("converters")
+	converters.Set(Pandas.GetField("DataFrame"), Py.Lambda("df: [tuple(df.columns)] + list(df.itertuples(index=False, name=None))"))
+End Sub
+
+Public Sub GenerateTiff(img As SBSImage) As ResumableSub
+	Dim output As String = File.Combine(img.WorkingFolder, img.Hash & "_referenced.tif")
+	Dim args As List = Array("img_to_tif", "-input", img.FilePath, _
+		"-output", output, "-crs", "EPSG:" & img.EPSG_Code, _
+		"-img_spec", img.ScaleCM / 100, 1, img.LeftCoordinate, img.TopCoordinate)
+	Wait For (RunTask(args)) Complete (Result As PyWrapper)
+	If Result.IsSuccess = False Then ThrowException(Result.ErrorMessage)
+	mp.MyLog("Referenced file: " & output)
+	Return Result
+End Sub
+
+Public Sub RunTask (Args As List, ConvertToStrings As Boolean = True) As ResumableSub
+	If ConvertToStrings Then
+		For i = 0 To Args.Size - 1
+			Args.Set(i, Args.Get(i).As(String))
+		Next
 	End If
-	If img.Width.As(Long) * img.Height > 2000 * 2000 Then
+	mp.ShowIndeterminateProgress
+	If RunningTask Then LogError("Task is already running!")
+	RunningTask = True
+	Try
+		Wait For (sbs.RunAwait("process_args_from_b4j", Array(Args))) Complete (Result As PyWrapper)
+		If Result.IsSuccess = False Then
+			mp.MyLog("Error: " & Result.ErrorMessage)
+		End If
+	Catch
+		Log(LastException)
+		mp.MyLog("Error: " & Py.PyLastException)
+	End Try
+	RunningTask = False
+	mp.HideProgress
+	Return Result
+End Sub
+
+Public Sub LoadAndScaleImage (img As SBSImage) As ResumableSub
+	Dim image As PyWrapper = pyvips.GetField("Image").Run("new_from_file").Arg(img.FilePath).ArgNamed("access", "sequential")
+	Wait For (Py.FetchObjects(Array(image.GetField("width"), image.GetField("height")))) Complete (Fetched As List)
+	img.ImageWidth = Fetched.Get(0)
+	img.ImageHeight = Fetched.Get(1)
+	mp.MyLog($"Image size: $1.0{img.ImageWidth} x $1.0{img.ImageHeight}"$)
+	If img.FilePath.EndsWith("tif") Or img.FilePath.EndsWith("tiff") Then
+		Wait For (ReadTif(img.FilePath).Fetch) Complete (Info As PyWrapper)
+		Dim in As List = Info.Value
+		img.EPSG_Code = in.Get(0)
+		img.ScaleCM = in.Get(1)
+		img.LeftCoordinate = in.Get(2)
+		img.TopCoordinate = in.Get(3)
+	End If
+	If img.ImageWidth.As(Long) * img.ImageHeight > 2000 * 2000 Then
 		Dim ScaledPath As String = File.Combine(img.WorkingFolder, img.Hash & "_scaled.jpg")
 		If File.Exists(ScaledPath, "") = False Then
 			Dim i As PyWrapper = image.Run("thumbnail_image").Arg(2000).ArgNamed("height", 2000) _
@@ -109,12 +171,12 @@ Public Sub LoadAndScaleImage (img As SBSImage) As ResumableSub
 			Success = True
 		End If
 		If Success Then
-			img.Scaled = xui.LoadBitmap(ScaledPath, "")
+			img.ScaledImage = xui.LoadBitmap(ScaledPath, "")
 		Else
 			mp.MyLog("Error scaling image: " & Py.PyLastException)
 		End If
 	Else
-		img.Scaled = xui.LoadBitmap(img.Path, "")
+		img.ScaledImage = xui.LoadBitmap(img.FilePath, "")
 	End If
 	image.Delete
 	Return True
@@ -161,12 +223,31 @@ def ReadTif (path):
 	Return Py.RunCode("ReadTif", Array(Path), Code)
 End Sub
 
-Public Sub FillCRS As ResumableSub
-	Dim info As PyWrapper = Py.ImportModuleFrom("pyproj.database", "query_crs_info")
-	Dim items As PyWrapper = Py.Map_(Py.Lambda($"crs: f"{crs.auth_name}:{crs.code} — {crs.name}""$), info.Call).ToList
-	Wait For (items.Fetch) Complete (items As PyWrapper)
-	mp.crsSearch.SetItems(items.Value)
+Private Sub FillCRS As ResumableSub
+	Dim database As PyWrapper = Py.ImportModule("pyproj.database")
+	Dim Info As PyWrapper = Py.ImportModuleFrom("pyproj.database", "query_crs_info")
+	Dim Rows As PyWrapper = Py.Map_(Py.Lambda($"crs: (crs.code, crs.name)"$), _
+		Info.Call.ArgNamed("auth_name", "EPSG").ArgNamed("pj_types", database.GetField("PJType").GetField("PROJECTED_CRS"))).ToList
+	Dim DataFrame As PyWrapper = Py.ImportModuleFrom("pandas", "DataFrame")
+	Dim CrsTable As PyWrapper = DataFrame.Call.Arg(Rows).ArgNamed("columns", Array As String("code", "description"))
+	CrsTable = CrsTable.Run("sort_values").Arg("code")
+	Wait For (CrsTable.Fetch) Complete (CrsTable As PyWrapper)
+	CRSData = LOAUtils.WrapWithHeader(CrsTable.Value)
+	Dim SearchContent As List = B4XCollections.CreateList
+	Dim ls As LOASet = CRSData.CreateLOASet
+	Do While ls.NextRow
+		SearchContent.Add("EPSG:" & ls.GetValue("code") & " - " & ls.GetValue("description"))
+	Loop
+	mp.zoom.crsSearch.SetItems(SearchContent)
 	Return True
+End Sub
+
+Public Sub CrsCodeToDescription (code As Int) As String
+	If code <= 0 Then Return "Unknown CRS"
+	Dim index As Int = CRSData.BinarySearch("code", code)
+	Dim crs As String = "EPSG:" & code
+	If index > -1 Then crs = crs & " " & CRSData.GetValue(index, "description")
+	Return crs
 End Sub
 
 Private Sub GetPythonVersion As ResumableSub
