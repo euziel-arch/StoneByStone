@@ -58,58 +58,29 @@ def create_tiles_params_from_tfw(filename: str, scale: float, crs: str) -> Tiles
 
 def cl_create_tiles(args: argparse.Namespace):
     """Tiles splitting via the command line interface."""
-    input_folder: Path = args.input
-    margin_left = margin_right = margin_top = margin_bottom = args.margins
-    zones: Optional[GeoDataFrame] = None
-    if args.margin_left is not None:
-        margin_left = args.margin_left
-    if args.margin_right is not None:
-        margin_right = args.margin_right
-    if args.margin_top is not None:
-        margin_top = args.margin_top
-    if args.margin_bottom is not None:
-        margin_bottom = args.margin_bottom
-    verify_paths([input_folder])
+    input_tif: Path = args.input
+    output_folder: Path = args.output
 
-    if input_folder.suffix == ".tfw":
-        tfw = input_folder
-        output_folder = input_folder.parent
-    else:
-        output_folder = input_folder
-        tfws = list(input_folder.glob("*.tfw"))
-        if len(tfws) != 1:
-            raise ValueError("Expected single TFW file in input folder")
-        tfw = tfws[0]
+    zones: Optional[GeoDataFrame] = None
     if args.zones_file is not None:
         zones = geopandas.read_file(Path(output_folder, args.zones_file))
-    tif = tfw.with_suffix(".tif")
-    verify_paths([tfw, tif])
-    print(f"creating {args.stones_model_type.model} tiles")
+    print(f"creating {args.model.label} tiles")
     multi_scale = []
     for scale in args.stone_detection_scales:
-        tp = create_tiles_params(scale, tfw, args.crs,
-                     margin_top_meters=margin_top, margin_left_meters=margin_left,
-                     margin_right_meters=margin_right, marging_bottom_meters=margin_bottom)
-        tp.tile_width = tp.tile_height = args.stones_model_type.tile_size
-        tp.stride_x = tp.stride_y = args.stones_model_type.stride
+        tp = TilesParams()
+        tp.target_scale = scale
+        tp.tile_width = tp.tile_height = args.model.tile_size
+        tp.stride_x = tp.stride_y = args.model.stride
+        tp.top_left_utm_x = args.img_spec[0]
+        tp.top_left_utm_y = args.img_spec[1]
+        tp.source_scale = args.img_spec[2]
+        tp.crs = args.crs
         multi_scale.append(tp)
     tiles_splitter.create_tiles(
-        input_image=tif,
-        output_folder=Path(output_folder, args.stones_model_type.tiles_folder), overwrite=args.f, multi_tiles_params=multi_scale, create_thumbnail=True, zones=zones)
+        input_image=input_tif,
+        output_folder=output_folder, overwrite=args.f, multi_tiles_params=multi_scale, create_thumbnail=False, zones=zones)
 
 
-
-
-def create_tiles_params(target_scale:float, tfw_file, crs: str,
-                 margin_left_meters=2.0, margin_top_meters=2.0, marging_bottom_meters=2.0, margin_right_meters=2.0) -> TilesParams:
-    """Split the orthomosaic. Creates the tiles configuration based on the TFW file. Make sure to check the CRS value.
-    scale should be one of the SCALE constants."""
-    tiles_params = create_tiles_params_from_tfw(tfw_file, target_scale, crs)
-    tiles_params.margin_left_meters = margin_left_meters
-    tiles_params.margin_top_meters = margin_top_meters
-    tiles_params.margin_bottom_meters = marging_bottom_meters
-    tiles_params.margin_right_meters = margin_right_meters
-    return tiles_params
 
 
 def get_transforms(model: ModelType) -> Compose:
@@ -117,7 +88,7 @@ def get_transforms(model: ModelType) -> Compose:
     _transforms = [
         transforms.RandomHorizontalFlip(p=0.5),
         transforms.RandomVerticalFlip(p=0.5),
-        transforms.RandomAffine(degrees=10 if model.model_name == "vertical" else 180, translate=(0.1, 0.1), scale=(0.8, 1.2))
+        transforms.RandomAffine(degrees=10 if model.label == "vertical" else 180, translate=(0.1, 0.1), scale=(0.8, 1.2))
     ]
 
     return transforms.Compose(_transforms)
@@ -125,7 +96,7 @@ def get_transforms(model: ModelType) -> Compose:
 def detect_shapes(tiles_folder, model_type: ModelType, keep_gt_data: bool, for_training_generation:bool, score_threshold: float, max_overlap: float, batch_size: int,
                   keep_large_stones_before_merge: bool) -> InferenceResults:
     #inference code.
-    print(model_type.model())
+    print(model_type.file)
     model = ModelManager(model_type=model_type, pretrained=True, trained_model_file=model_type.model())
     dataset = HUDataset(image_files=[f for f in Path(tiles_folder).glob(config.tiles_params.tile_prefix + "*.jpg")]
                         , model=model, model_type=model_type,
@@ -147,12 +118,12 @@ def cl_generate_annotations(args: argparse.Namespace):
     input_folder: Path = args.input
     verify_paths([input_folder])
     config.tiles_params = TilesParams.from_file(Path(input_folder, "tile.json"))[0]
-    # if args.stones_model_type == ModelType.VERTICAL:
+    # if args.model == ModelType.VERTICAL:
     #     images_meta = config.tiles_params.images_meta
     #     for m in images_meta.values():
     #         m["rotation"] = 0
     config.set_min_max_shape_area_cm2(args.stone_min_sizes[0], args.stone_max_sizes[0])
-    res = detect_shapes(input_folder, model_type=args.stones_model_type, keep_gt_data=True, for_training_generation=True,
+    res = detect_shapes(input_folder, model_type=args.model, keep_gt_data=True, for_training_generation=True,
                         score_threshold=args.stone_score_threshold, max_overlap=args.max_overlap, batch_size=2, keep_large_stones_before_merge=False)
     for tile in res.gt_data:
         target = Path(input_folder, tile.name.replace(".jpg", ".json"))
@@ -198,7 +169,7 @@ def cl_infer(args: argparse.Namespace) -> Path:
     config.print_device()
     if not input_folder.is_dir():
         input_folder = input_folder.parent
-    stone_tiles = Path(input_folder, args.stones_model_type.tiles_folder)
+    stone_tiles = Path(input_folder, args.model.tiles_folder)
     output_folder = input_folder
     verify_paths([stone_tiles, Path(stone_tiles, "tile.json"), output_folder])
     walls_file = Path(output_folder, f"{site_name}_walls.gpkg")
@@ -214,7 +185,7 @@ def cl_infer(args: argparse.Namespace) -> Path:
         for params, stone_min_size, stone_max_size in zip(multi_params, args.stone_min_sizes, args.stone_max_sizes):
             config.tiles_params = params
             config.set_min_max_shape_area_cm2(stone_min_size, stone_max_size)
-            model_type = args.stones_model_type
+            model_type = args.model
             print("Detecting " + model_type.name + ", score_threshold=" + str(round(args.stone_score_threshold, 2)))
             res = detect_shapes(stone_tiles, model_type=model_type, keep_gt_data=False,
                           for_training_generation=False, score_threshold=args.stone_score_threshold, max_overlap=args.max_overlap, batch_size=args.batch_size,
@@ -252,7 +223,7 @@ def cl_infer(args: argparse.Namespace) -> Path:
         if args.shp:
             merged.to_file(str(stones_file))
         else:
-            merged.to_file(str(stones_file), driver="GPKG", layer=f"{site_name.split("_", 1)[0]}_{args.stones_model_type.name}")
+            merged.to_file(str(stones_file), driver="GPKG", layer=f"{site_name.split("_", 1)[0]}_{args.model.name}")
     stones: GeoDataFrame = gpd.read_file(stones_file)
     if not args.skip_walls and overwrite_or_create_file(walls_stones_file, args):
         walls: GeoDataFrame = gpd.read_file(walls_file)
@@ -297,7 +268,7 @@ def train_and_evaluate(model_type: ModelType, evaluate: bool, annotation_folder:
         raise ValueError("Training requires GPU")
     #either load a non-trained model or the pretrained model (for evaluation).
     if evaluate:
-        model = ModelManager(model_type=model_type, pretrained=True, trained_model_file=model_type.model()) #pretrained model.
+        model = ModelManager(model_type=model_type, pretrained=True, trained_model_file=model_type.file) #pretrained model.
     else:
         model = ModelManager(model_type=model_type, pretrained=False, trained_model_file=Path(non_trained_model))
 
@@ -311,13 +282,13 @@ def train_and_evaluate(model_type: ModelType, evaluate: bool, annotation_folder:
 
     train_loader = DataLoader(train_dataset, batch_size=6, shuffle=True, collate_fn=train_dataset.loader_collate)
     test_loader = DataLoader(test_dataset, batch_size=6, shuffle=False, collate_fn=test_dataset.loader_collate)
-    train_params = TrainParams(output_file=model_type.model, num_epochs=num_epochs, validate_every_epochs=1)
+    train_params = TrainParams(output_file=model_type.file, num_epochs=num_epochs, validate_every_epochs=1)
     if not evaluate:
         model.train(train_loader, test_loader, train_params=train_params)
     #evaluate
     print("evaluate test set. Number of images:", len(test_dataset))
     res = model.inference(input_data=test_loader, params=params)
-    config.logger.info(res.metrics.describe(model_type.is_walls))
+    config.logger.info(res.metrics.describe())
 
     res.gt_data = [tile for tile in res.gt_data if 0.9 > tile.metrics.f1_score()]
     res.gt_data.sort(key=lambda tile: tile.name)
@@ -327,7 +298,7 @@ def train_and_evaluate(model_type: ModelType, evaluate: bool, annotation_folder:
 
     print("evaluate training set. Number of images:", len(train_dataset))
     res = model.inference(input_data=train_loader, params=params)
-    config.logger.info(res.metrics.describe(model_type.is_walls))
+    config.logger.info(res.metrics.describe())
 
 def verify_paths(paths:list[Path]):
     """verifies that paths exist."""
@@ -351,18 +322,18 @@ def cl_train_evaluate(args: argparse.Namespace, action: str):
     config.print_device()
     input_folder: Path = args.input
     evaluate = action == "evaluate"
-    stone_tiles_folder = Path(input_folder, args.stones_model_type.tiles_folder)
+    stone_tiles_folder = Path(input_folder, args.model.tiles_folder)
     verify_paths([input_folder, stone_tiles_folder])
     if evaluate:
-        print("evaluating", args.stones_model_type)
+        print("evaluating", args.model)
     else:
-        print("training", args.stones_model_type)
-    config.tiles_params.target_scale = args.stones_model_type.detection_scale
+        print("training", args.model)
+    config.tiles_params.target_scale = args.model.detection_scale
     config.set_min_max_shape_area_cm2(args.stone_min_sizes[0], args.stone_max_sizes[0])
-    params = InferenceParams(model_type=args.stones_model_type, keep_gt_data=True, calc_metrics=True, remove_with_in_shapes=True, max_detections_per_tile=1000)
+    params = InferenceParams(model_type=args.model, keep_gt_data=True, calc_metrics=True, remove_with_in_shapes=True, max_detections_per_tile=1000)
     params.iou_threshold = args.stone_iou_threshold
     params.score_threshold = args.stone_score_threshold
-    train_and_evaluate(args.stones_model_type, evaluate, stone_tiles_folder, params, args.training_epochs)
+    train_and_evaluate(args.model, evaluate, stone_tiles_folder, params, args.training_epochs)
     # if evaluate:
     #     print("evaluating wall detection")
     # else:
@@ -409,20 +380,17 @@ def run_actions_per_file(args: argparse.Namespace, shape_files: list[Path]):
 def process_args(args: argparse.Namespace):
     args.f = True
     print(args)
-    args.skip_walls = True
-    args.stones_model_type = config.models[args.model]
+    args.model = ModelType(args.model_json)
     if len(args.stone_detection_scales) == 0:
-        args.stone_detection_scales = [args.stones_model_type.detection_scale]
+        args.stone_detection_scales = [args.model.detection_scale]
     if args.max_overlap == 0:
-        args.max_overlap = args.stones_model_type.max_overlap
+        args.max_overlap = args.model.max_overlap
     if len(args.stone_min_sizes) == 0:
-        args.stone_min_sizes = [args.stones_model_type.min_size]
+        args.stone_min_sizes = [args.model.min_size]
     if len(args.stone_max_sizes) == 0:
-        args.stone_max_sizes = [args.stones_model_type.max_size]
+        args.stone_max_sizes = [args.model.max_size]
     if args.stone_score_threshold == 0:
-        args.stone_score_threshold = args.stones_model_type.detection_score
-    if args.margins == -1:
-        args.margins = args.stones_model_type.margins
+        args.stone_score_threshold = args.model.default_score
     if args.force_cpu:
         config.device = "cpu"
     inputs = args.input
@@ -437,15 +405,31 @@ class BridgeArgumentParser(argparse.ArgumentParser):
     def error(self, message):
         raise ValueError(message)
 
-async def process_args_from_b4j(args:list):
+async def process_args_from_b4j(args:list, b4j_bridge):
     try:
         parsed_args = parse_args(args)
         task = asyncio.create_task(asyncio.to_thread(process_args, parsed_args))
         while not task.done():
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(1)
             tqdms = list(tqdm._instances)
-            for pbar in tqdms:
-                print(pbar.n, pbar.total, type(pbar), "size", len(tqdms))
+            if len(tqdms) > 0:
+                t = tqdms[0]
+                data = t.format_dict
+
+                n = data["n"]
+                total = data["total"]
+                rate = data["rate"]
+                b4j_bridge.raise_event("tqdm", {
+                    "current": n,
+                    "total": total,
+                    "progress": n / total if total else None,
+                    "description": data["prefix"],
+                    "elapsed": data["elapsed"],  # seconds
+                    "rate": rate,  # units per second
+                    "remaining": max(0, total - n) / rate
+                    if total is not None and rate else None,
+                    "postfix": data["postfix"],
+                })
         await task
     except Exception as e:
         traceback.print_exc()
@@ -464,12 +448,6 @@ def parse_args(args: list = None) -> argparse.Namespace:
     parser.add_argument("-crs", default="EPSG:32636",
                         help="Coordinate reference system to use when creating the tiles. Defaults to EPSG:32636")
     parser.add_argument("-shp", action="store_true")
-    parser.add_argument("-margin_left", default=None, type=float, help="Margin in meters for the tiles creation.")
-    parser.add_argument("-margin_top", default=None, type=float, help="Margin in meters for the tiles creation.")
-    parser.add_argument("-margin_right", default=None, type=float, help="Margin in meters for the tiles creation.")
-    parser.add_argument("-margin_bottom", default=None, type=float, help="Margin in meters for the tiles creation.")
-    parser.add_argument("-margins", default=-1, type=float,
-                        help="Set all margins in meters for the tiles creation. Can be used together with the margin_xxx keys. Defaults to 2.0")
     parser.add_argument("-stone_min_sizes", nargs="+", default=[], type=float,
                         help="Minimum stone size to infer in cm2. Defaults to 225 (15 * 15)")
     parser.add_argument("-stone_max_sizes", nargs="+", default=[], type=float,
@@ -484,8 +462,7 @@ def parse_args(args: list = None) -> argparse.Namespace:
                         help="Skip detection of CUDA supported GPU and use CPU")
     parser.add_argument("-site_name", default="", type=str, help="Site name for site inference")
     parser.add_argument("-merged_file", type=Path, help="Merged shape files.")
-    parser.add_argument("-model", default="stone", type=str, choices=config.models.keys(),
-                        help="Stones model. Defaults to stone")
+    parser.add_argument("-model_json", type=Path, help="Model json file.")
     parser.add_argument("-min_mrr", default=0.50, type=float, help="Min mrr for stone detections. Defaults to 0.69")
     parser.add_argument("-max_overlap", default=0, type=float,
                         help="Shapes with overlap above threshold will be removed.")

@@ -62,7 +62,6 @@ class TilesParams:
         return shapely.box(xmin=xmin, ymin=ymin, xmax=xmax, ymax=ymax)
 
 class Config:
-    models: dict[str, "ModelType"] = {}
     def __init__(self):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.min_area_screen:float = 0.0
@@ -124,19 +123,12 @@ class ModelType:
 
         self.label = data["name"]
         self.file = Path(json_file.parent, data["file"])
-        self.tiles_folder = P
-        self.detection_scale = detection_scale
-        self.tile_size = tile_size
-        self.stride = stride
-        self.max_overlap = max_overlap
-        self.min_size = min_size
-        self.max_size = max_size
-        self.margins = margins
-        self.detection_score = score
-        self.oklab = oklab
-
-
-    def model(self) -> Path:
-        return Path(config.models_folder, self.model_name)
+        self.detection_scale = data["scale"]
+        self.tile_size = data["tile_size"]
+        self.stride = data["tile_stride"]
+        self.max_overlap = data["max_overlap"]
+        self.min_size = data["min_stone_size_cm2"]
+        self.max_size = data["max_stone_size_cm2"]
+        self.default_score = data["default_score"]
 
 config = Config()

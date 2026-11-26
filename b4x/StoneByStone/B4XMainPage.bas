@@ -23,15 +23,15 @@ Public Sub Class_Globals
 	Public Dialog As B4XDialog
 	Private txtDialog As B4XFloatTextField
 	Private txtLogs As B4XView
-	Private AnotherProgressBar1 As AnotherProgressBar
-	Private lblLogs As B4XView
+	Public AnotherProgressBar1 As AnotherProgressBar
+	Public lblLogs As B4XView
 	Private Settings As Map = CreateMap()
 	
 	Private btnBrowseImage As B4XView
 	Public PythonManager As PythonManager 'ignore
 	
 	Type Model (Path As String, Name As String, Description As String, Scale As Double, _
-		MinStoneSize As Int, MaxStoneSize As Int, DefaultScore As Double)
+		MinStoneSize As Int, MaxStoneSize As Int, DefaultScore As Double, JsonFile As String, TileStride As Int)
 	Public Image As SBSImage
 	Private fcPython, fcImage As FileChooser
 	Private BasePanel As B4XView
@@ -41,18 +41,16 @@ Public Sub Class_Globals
 	Public MenuItems As Map
 	Private MenuBar1 As MenuBar
 	Private ProgressBarCounter As Int
-	Private cmbModels As ComboBox
-	Private Label1 As B4XView
-	Private lblModelDescription As B4XView
-	Private lblSplitInstructions As B4XView
-	Private txtScale1 As B4XFloatTextField
-	Private txtScale2 As B4XFloatTextField
-	Private btnSplit As B4XView
-	Private pnlSplit As B4XView
+	
 	Public StoneByStoneFolder As String
 	Public Models As Map = CreateMap()
-	Public SelectedModel As Model
 	
+	
+	Private pnlContent As B4XView
+	Private btnReload As B4XView
+	Public Const CONTENT_EMPTY = 0, CONTENT_SPLIT = 1, CONTENT_INFER = 2 As Int
+	Public ContentMode As Int = CONTENT_EMPTY
+	Public SplitTask As SplitTask 'ignore
 End Sub
 
 Public Sub Initialize
@@ -78,12 +76,7 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 		Settings = File.ReadString(xui.DefaultFolder, "settings.txt").As(JSON).ToMap
 		PythonManager.PythonPath = Settings.GetDefault("python_path", "")
 	End If
-	For Each txt As B4XFloatTextField In Array(txtImageFile, txtScale1, txtScale2)
-		txt.LargeLabelTextSize = 13
-		txt.SmallLabelTextSize = 12
-		txt.Update
-	Next
-	txtImageFile.TextField.As(TextField).Editable = False
+	SetTextFieldFontSizes(txtImageFile)
 	Dialog.Initialize(Root)
 	Dialog.Title = "StoneByStone"
 	Dialog.BackgroundColor = xui.Color_White
@@ -93,10 +86,17 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	PythonManager.Start
 	MenuItems.Initialize
 	CollectMenuItems(MenuBar1.Menus)
+	txtImageFileDD.Initialize(txtImageFile, Array("jpg", "png", "tif", "tiff"), "txtImageFileDD")
+	SplitTask.Initialize
 	UpdateState
 	Sleep(0)
 	txtLogs.RequestFocus
-	txtImageFileDD.Initialize(Me, "txtImageFileDD", Array("jpg", "png", "tif", "tiff"), txtImageFile)
+End Sub
+
+Public Sub SetTextFieldFontSizes(txt As B4XFloatTextField)
+	txt.LargeLabelTextSize = 13
+	txt.SmallLabelTextSize = 12
+	txt.Update
 End Sub
 
 Private Sub FindRootFolder As String
@@ -112,17 +112,24 @@ Private Sub FindRootFolder As String
 End Sub
 
 Public Sub UpdateState
-	btnBrowseImage.Enabled = PythonManager.PythonReady
-	txtImageFileDD.Enabled = btnBrowseImage.Enabled
-	MenuItems.Get("geotiff").As(MenuItem).Enabled = Image.ManualSetCRS
-	MenuItems.Get("working_folder").As(MenuItem).Enabled = Image.WorkingFolder <> ""
-	If pnlSplit.Visible = False And Image.ZonesSet Then
-		pnlSplit.SetVisibleAnimated(500, True)
-		ShowSplitTask
-	Else
-		pnlSplit.Visible = Image.ZonesSet
+	If btnBrowseImage.Enabled = False And PythonManager.PythonReady And txtImageFile.Text = "" Then
+		MyLog("Select image file.")
 	End If
-	btnSplit.Enabled = Initialized(SelectedModel) And IsNumber(txtScale1.Text) And (txtScale2.Text = "" Or IsNumber(txtScale2.Text))
+	btnBrowseImage.Enabled = PythonManager.PythonReady
+	btnReload.Enabled = PythonManager.PythonReady and Initialized(Image)
+	txtImageFileDD.Enabled = btnBrowseImage.Enabled
+	MenuItems.Get("geotiff").As(MenuItem).Enabled = Image.ManualSetCRS And PythonManager.PythonReady
+	MenuItems.Get("working_folder").As(MenuItem).Enabled = Image.WorkingFolder <> ""
+	If ContentMode = CONTENT_EMPTY And Initialized(Image.Zones) Then
+		ShowSplitTask
+	Else if ContentMode = CONTENT_SPLIT Then
+		If NotInitialized(Image.Zones) Then
+			pnlContent.RemoveAllViews
+			ContentMode = CONTENT_EMPTY
+		Else
+			SplitTask.UpdateState
+		End If
+	End If
 End Sub
 
 
@@ -149,28 +156,8 @@ Private Sub MenuBar1_Action
 End Sub
 
 Private Sub ShowSplitTask
-	Dim ModelFolder As String = File.Combine(StoneByStoneFolder, "models")
-	Models.Clear
-	cmbModels.Items.Clear
-	For Each JsonFile As String In FileUtils.ListFiles(ModelFolder, Array(".json"))
-		Dim data As Map = File.ReadString(ModelFolder, JsonFile).As(JSON).ToMap
-		Dim m As Model
-		m.Initialize
-		m.DefaultScore = data.Get("default_score")
-		m.Description = data.Get("description")
-		m.MaxStoneSize = data.Get("max_stone_size_cm2")
-		m.MinStoneSize = data.Get("min_stone_size_cm2")
-		m.Name = data.Get("name")
-		m.Path = File.Combine(ModelFolder, data.Get("file"))
-		m.Scale = data.Get("scale")
-		Models.Put(m.Name, m)
-		cmbModels.Items.Add(m.Name)
-	Next
-	If Initialized(SelectedModel) And Models.ContainsKey(SelectedModel.Name) Then
-		cmbModels.SelectedIndex = cmbModels.Items.IndexOf(SelectedModel.Name)
-	Else
-		Dim SelectedModel As Model
-	End If
+	ContentMode = CONTENT_SPLIT	
+	SplitTask.EnterSplitTask(pnlContent)
 End Sub
 
 Private Sub SelectPythonPath
@@ -179,8 +166,11 @@ Private Sub SelectPythonPath
 	p.LoadLayout("DialogChoosePath")
 	Dim rs As Object = Dialog.ShowCustom(p, "Ok", "", "Cancel")
 	txtDialog.Text = PythonManager.PythonPath
-	txtDialog.HintText = "Python executable path"
+	txtDialog.HintText = "Python executable path (browse or drop file)"
+	SetTextFieldFontSizes(txtDialog)
 	txtDialog.Update
+	Dim dd As DragDropFloatField
+	dd.Initialize(txtDialog)
 	Wait For (rs) Complete (Result As Int)
 	If Result = xui.DialogResponse_Positive Then
 		If File.Exists(txtDialog.Text, "") Then
@@ -191,7 +181,6 @@ Private Sub SelectPythonPath
 		End If
 	End If
 End Sub
-
 
 
 Private Sub btnDialogBrowse_Click
@@ -210,8 +199,9 @@ Public Sub MyLog(s As String)
 	If txtLogs.Text.Length > 5000 Then
 		txtLogs.Text = txtLogs.Text.SubString(txtLogs.Text.Length - 4000)
 	End If
-	txtLogs.SelectionStart = txtLogs.Text.Length
 	Log(s)
+	Sleep(0)
+	txtLogs.SelectionStart = txtLogs.Text.Length
 End Sub
 
 Private Sub SaveSettings
@@ -234,6 +224,11 @@ End Sub
 
 Private Sub txtImageFileDD_DragDropped
 	LoadImage(Sender.As(DragDropFloatField).txtField.Text)
+End Sub
+
+
+Private Sub btnReload_Click
+	LoadImage(Image.FilePath)
 End Sub
 
 Private Sub LoadImage(Path As String)
@@ -267,15 +262,23 @@ Public Sub ShowIndeterminateProgress
 	AnotherProgressBar1.Visible = True
 End Sub
 
+Public Sub ShowProgressDeterminate
+	ProgressBarCounter = ProgressBarCounter + 1
+	If ProgressBarCounter = 1 Then
+		AnotherProgressBar1.SetValueNoAnimation(5)
+	End If
+	AnotherProgressBar1.Visible = True
+End Sub
+
 Public Sub HideProgress (Reset As Boolean = False)
 	ProgressBarCounter = Max(0, ProgressBarCounter - 1)
 	If Reset Then ProgressBarCounter = 0
 	If ProgressBarCounter = 0 Then
+		AnotherProgressBar1.SetValueNoAnimation(0)
 		AnotherProgressBar1.Visible = False
 	End If
+	lblLogs.Text = ""
 End Sub
-
-
 
 Private Sub CollectMenuItems(Items As List)
 	For Each mi As MenuItem In Items
@@ -287,20 +290,22 @@ Private Sub CollectMenuItems(Items As List)
 	Next
 End Sub
 
-Private Sub cmbModels_ValueChanged (Value As Object)
-	If Value = Null Then Return
-	Dim m As Model = Models.Get(Value)
-	lblModelDescription.Text = m.Description
-	SelectedModel = m
-	UpdateState
-End Sub
 
-Private Sub btnSplit_Click
-	Image.StoredValues.Put("model", SelectedModel.Name)
-	Image.StoredValues.Put("scale1", txtScale1.Text)
-	Image.StoredValues.Put("scale2", txtScale2.Text)
-End Sub
 
-Private Sub txtScale_TextChanged (Old As String, New As String)
-	UpdateState
+'Returns the substring from StartIndex up to, but excluding, EndIndex.
+'Negative indices count back from the end. Omit EndIndex or pass 0 to include the rest of the string.
+'Indices are clamped to the string bounds.
+Public Sub SubString(s As String, StartIndex As Int, EndIndex As Int = 0) As String
+	If StartIndex < 0 Then
+		StartIndex = Max(0, s.Length + StartIndex)
+	Else
+		StartIndex = Min(s.Length, StartIndex)
+	End If
+	If EndIndex <= 0 Then
+		EndIndex = Max(0, s.Length + EndIndex)
+	Else
+		EndIndex = Min(s.Length, EndIndex)
+	End If
+	If EndIndex <= StartIndex Then Return ""
+	Return s.SubString2(StartIndex, EndIndex)
 End Sub

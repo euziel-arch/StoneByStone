@@ -140,7 +140,7 @@ Private Sub btnApproveZones_Click
 	Next
 	mp.Image.StoredValues.Put("zones", Polygons)
 	mp.Image.PersistStoredValues
-	mp.Image.ZonesSet = True
+	mp.Image.Zones = B4XCollections.CreateList(ZoomPolygonOverlay1.Polygons)
 	mp.UpdateState
 	ZoomPolygonOverlay1.NoDrawing = True
 	pnlZones.Visible = False

@@ -13,15 +13,6 @@ from HU.config import config, TilesParams
 
 
 def create_tiles(input_image, output_folder, overwrite: bool, multi_tiles_params: List[TilesParams], create_thumbnail: bool, zones: GeoDataFrame) -> None:
-    """
-    Prepares and splits the orthomosaic to tiles. Uses config.tile_params for the tiles configuration.
-    :param input_image: orthomosaic image
-    :param output_folder: folder where the tiles and json file will be stores.
-    :param overwrite: whether to overwrite existing tiles or not. If True then all images in output folder will be deleted.
-    :param multi_tiles_params: a set of tiles will be created for each scale.
-    """
-    # if platform.system() == "Windows":
-    #     os.environ["PATH"] = rf"{Path(__file__).resolve().parent.parent}\vips-dev-8.16\bin" + os.pathsep + os.environ["PATH"]
     import pyvips
     pyvips.cache_set_max(0)
 

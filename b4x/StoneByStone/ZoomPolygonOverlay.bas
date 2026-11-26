@@ -217,7 +217,7 @@ Private Sub pnl_Touch (Action As Int, X1 As Float, Y1 As Float)
 End Sub
 
 Private Sub pnl_MouseClicked (EventData As MouseEvent)
-	If ImageScale = 0 or NoDrawing Then Return
+	If ImageScale = 0 Or NoDrawing Then Return
 	Dim po As POPoint = CreatePOPoint(EventData.X, EventData.Y)
 	If DateTime.Now - ClickStart < ClickThreshold And Distance(po, pnlStartPoint) < 50 Then
 		Dim NewPoint As POPoint = PnlToWorld(CreatePOPoint(EventData.X, EventData.Y))

@@ -76,11 +76,8 @@ class ModelMetrics:
     def covered_pred_percentage(self) -> float:
         """Returns the percentage of prediction masks covered (see paper)."""
         return self.covered_predictions / self.number_of_pred_masks if self.number_of_pred_masks > 0 else 0
-    def describe(self, walls:bool):
+    def describe(self):
         s = f"precision: {self.precision:.3f}, recall: {self.recall:.3f}, f1: {self.f1_score():.3f}, objects: {self.fp + self.tp}"
-        if walls:
-            s += f", covered_gt: {self.covered_gt_percentage():.3f}" \
-            f", covered_pred: {self.covered_pred_percentage():.3f}"
         return s
 
 @dataclass(slots=True)

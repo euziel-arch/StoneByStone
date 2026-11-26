@@ -112,28 +112,55 @@ Private Sub AddDataFrameConverter
 	converters.Set(Pandas.GetField("DataFrame"), Py.Lambda("df: [tuple(df.columns)] + list(df.itertuples(index=False, name=None))"))
 End Sub
 
+Public Sub Py_TQDM (Args As Map)
+	mp.AnotherProgressBar1.Value = Max(10, Args.Get("progress").As(Float) * 100)
+	mp.lblLogs.Text = $"${Args.Get("description")} | ${Args.Get("current")}/${Args.Get("total")} ["$ & _
+		$"${ConvertSecondsToString(Args.Get("elapsed"))}<${ConvertSecondsToString(Args.Get("remaining"))}, "$ _
+		& $"$1.2{Args.GetDefault("rate", 0)}it/s] ${Args.GetDefault("postfix", "")}"$
+End Sub
+
 Public Sub GenerateTiff(img As SBSImage) As ResumableSub
 	Dim output As String = File.Combine(img.WorkingFolder, img.Hash & "_referenced.tif")
 	Dim args As List = Array("img_to_tif", "-input", img.FilePath, _
-		"-output", output, "-crs", "EPSG:" & img.EPSG_Code, _
+		"-output", output, "-crs", img.CRS, _
 		"-img_spec", img.ScaleCM / 100, 1, img.LeftCoordinate, img.TopCoordinate)
-	Wait For (RunTask(args)) Complete (Result As PyWrapper)
+	Wait For (RunTask(args, True)) Complete (Result As PyWrapper)
 	If Result.IsSuccess = False Then ThrowException(Result.ErrorMessage)
 	mp.MyLog("Referenced file: " & output)
 	Return Result
 End Sub
 
-Public Sub RunTask (Args As List, ConvertToStrings As Boolean = True) As ResumableSub
-	If ConvertToStrings Then
-		For i = 0 To Args.Size - 1
-			Args.Set(i, Args.Get(i).As(String))
-		Next
+Public Sub SplitTile(img As SBSImage, DetectionScale As Double) As ResumableSub
+	Dim TilesFolder As String = img.TilesFolder(DetectionScale)
+	Dim args As List = B4XCollections.CreateList
+	args.AddAll(Array("create_tiles", "-input", img.FilePath, "-output", TilesFolder))
+	If img.Zones.Size > 0 Then
+		args.Add("-zones_file")
+		args.Add("zones.geojson")
 	End If
-	mp.ShowIndeterminateProgress
+	args.AddAll(Array("-img_spec", img.LeftCoordinate, img.TopCoordinate, img.ScaleCM / 100))
+	args.AddAll(Array("-crs", img.CRS))
+	args.AddAll(Array("-model_json", img.Model.JsonFile))
+	args.AddAll(Array("-stone_detection_scale", DetectionScale / 100))
+	Wait For (RunTask(args, False)) Complete (Result As PyWrapper)
+	If Result.IsSuccess = False Then ThrowException(Result.ErrorMessage)
+	mp.MyLog("Tiles created: " & TilesFolder)
+	Return Result
+End Sub
+
+Public Sub RunTask (Args As List, ShowIndeterminate As Boolean) As ResumableSub
+	For i = 0 To Args.Size - 1
+		Args.Set(i, Args.Get(i).As(String))
+	Next
+	If ShowIndeterminate Then
+		mp.ShowIndeterminateProgress
+	Else
+		mp.ShowProgressDeterminate
+	End If
 	If RunningTask Then LogError("Task is already running!")
 	RunningTask = True
 	Try
-		Wait For (sbs.RunAwait("process_args_from_b4j", Array(Args))) Complete (Result As PyWrapper)
+		Wait For (sbs.RunAwait("process_args_from_b4j", Array(Args, Py.Bridge))) Complete (Result As PyWrapper)
 		If Result.IsSuccess = False Then
 			mp.MyLog("Error: " & Result.ErrorMessage)
 		End If
@@ -255,4 +282,14 @@ Private Sub GetPythonVersion As ResumableSub
 	Dim cuda As PyWrapper = Py.ImportModule("torch").GetField("cuda").Run("is_available")
 	Wait For (Py.FetchObjects(Array(version, cuda))) Complete (Fetched As List)
 	Return Fetched.Get(0) & CRLF & IIf(Fetched.Get(1), "CUDA available", "CUDA not available")
+End Sub
+
+Private Sub ConvertSecondsToString(t As Object) As String
+	If t = Null Then Return "NA"
+	t = t * 1000
+	Dim hours, minutes, seconds As Int
+	hours = t / DateTime.TicksPerHour
+	minutes = (t Mod DateTime.TicksPerHour) / DateTime.TicksPerMinute
+	seconds = (t Mod DateTime.TicksPerMinute) / DateTime.TicksPerSecond
+	Return $"$1.0{hours}:$2.0{minutes}:$2.0{seconds}"$
 End Sub
