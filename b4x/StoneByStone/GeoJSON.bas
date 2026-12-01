@@ -24,13 +24,13 @@ Public Sub Generate(LocalPolygons As List, Top As Double, Left As Double, ScaleM
 		Dim coordinates As List = B4XCollections.CreateList
 		m.Put("geometry", CreateMap("type": "Polygon", "coordinates": Array(coordinates)))
 		For Each Po As POPoint In pol.Points
-			coordinates.Add(PointToWorld(Po, Top, Left, ScaleMeter))
+			coordinates.Add(PointToRealWorld(Po, Top, Left, ScaleMeter))
 		Next
-		coordinates.Add(PointToWorld(pol.Points.Get(0), Top, Left, ScaleMeter))
+		coordinates.Add(PointToRealWorld(pol.Points.Get(0), Top, Left, ScaleMeter))
 	Next
 	Return g
 End Sub
 
-Private Sub PointToWorld(p As POPoint, Top As Double, Left As Double, Scale As Double) As List
+Private Sub PointToRealWorld(p As POPoint, Top As Double, Left As Double, Scale As Double) As List
 	Return Array(p.X * Scale + Left, Top - p.Y * Scale)
 End Sub

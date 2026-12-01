@@ -160,7 +160,7 @@ class InferenceParams:
     remove_large_stones_before_merge: bool = True
     oklab: bool = False
     def shape_name(self) -> str:
-        return "stone" if not self.model_type.is_walls else "wall"
+        return "stone"
 
 @dataclass(slots=True)
 class InferenceResults:
@@ -249,7 +249,7 @@ class ModelManager:
                 if params.remove_with_in_shapes:
                     masks = self.remove_large_small_masks_and_within_masks(masks, params.max_overlap, params.remove_large_stones_before_merge)
                 polygons, kept_ix, clrs = self._convert_masks_to_polygons(masks, tile, remove_objects_close_to_bounds=params.remove_objects_close_to_bounds,
-                                                                    epsilon_ratio=0.001 if params.model_type.is_walls else 0.01, oklab=params.oklab)
+                                                                    epsilon_ratio= 0.01, oklab=params.oklab)
 
 
                 tile_name = tile.name.replace(".jpg", "")
@@ -266,10 +266,7 @@ class ModelManager:
                     if tile.masks is None:
                         print("skipping metrics calculation")
                     else:
-                        if params.model_type.is_walls:
-                            tile.metrics = self._calc_walls_metrics(masks, tile.masks, params.covered_threshold)
-                        else:
-                            tile.metrics  = self._calc_metrics(masks, tile.masks, params.iou_threshold)
+                        tile.metrics  = self._calc_metrics(masks, tile.masks, params.iou_threshold)
                         metrics.append(tile.metrics)
 
             pbar.set_postfix(detected=f"{total}")
@@ -281,8 +278,7 @@ class ModelManager:
             print("removed because global overlapping:", (s - len(res.polygons)))
         res.polygons[config.shape_id_column] = res.polygons.index
         # noinspection PyTypeChecker
-        if not params.model_type.is_walls:
-            res.polygons = self._add_meta_to_polygons(res.polygons)
+        res.polygons = self._add_meta_to_polygons(res.polygons)
         config.logger.info(f"{len(res.polygons)} {params.shape_name()}s were detected")
         if params.calc_metrics:
             res.metrics = ModelMetrics.combine(metrics)

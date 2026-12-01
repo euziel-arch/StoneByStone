@@ -1,17 +1,21 @@
 ﻿AppType=JavaFX
 Build1=Default,b4j.example
 File1=BasePanel.bjl
-File10=TopLeft.bjl
+File10=SplitTask.bjl
+File11=TopLeft.bjl
+File12=ViewEditLayout.bjl
 File2=DialogChoosePath.bjl
 File3=icon.png
-File4=LeftPane.bjl
-File5=logsLayout.bjl
-File6=MainPage.bjl
-File7=menu.css
-File8=RightPane.bjl
-File9=SplitTask.bjl
+File4=InferTask.bjl
+File5=LeftPane.bjl
+File6=logsLayout.bjl
+File7=MainPage.bjl
+File8=menu.css
+File9=RightPane.bjl
 FileGroup1=Default Group
 FileGroup10=Default Group
+FileGroup11=Default Group
+FileGroup12=Default Group
 FileGroup2=Default Group
 FileGroup3=Default Group
 FileGroup4=Default Group
@@ -23,27 +27,31 @@ FileGroup9=Default Group
 Group=Default Group
 Library1=b4xpages
 Library2=b4xpreferencesdialog
-Library3=draganddrop2-b4xlib
-Library4=jcore
-Library5=jfx
-Library6=pybridge
-Library7=xui views
-Library8=listofarrays
+Library3=designerutils
+Library4=draganddrop2-b4xlib
+Library5=jcore
+Library6=jfx
+Library7=listofarrays
+Library8=pybridge
+Library9=xui views
 Module1=|relative|..\B4XMainPage
+Module10=|relative|..\ZoomManager
+Module11=ZoomPolygonOverlay
 Module2=DragDropFloatField
 Module3=|relative|..\GeoJSON
-Module4=|relative|..\PythonManager
-Module5=SBSImage
-Module6=SplitTask
-Module7=|relative|..\ZoomManager
-Module8=|relative|..\ZoomPolygonOverlay
-NumberOfFiles=10
-NumberOfLibraries=8
-NumberOfModules=8
+Module4=InferTask
+Module5=|relative|..\PythonManager
+Module6=RecentFilesManager
+Module7=SBSImage
+Module8=SplitTask
+Module9=ViewEditManager
+NumberOfFiles=12
+NumberOfLibraries=9
+NumberOfModules=11
 Version=10.7
 @EndOfDesignText@
 #Region Project Attributes 
-	#MainFormWidth: 1000
+	#MainFormWidth: 1200
 	#MainFormHeight: 1000 
 #End Region
 

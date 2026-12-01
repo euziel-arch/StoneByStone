@@ -22,38 +22,63 @@ Sub Class_Globals
 	Private Label2 As Label
 	Public crsSearch As B4XSearchTemplate
 	Private mp As B4XMainPage
+	Private tglScale As B4XView
+	Private tglCoordinage As B4XView
+	Private DisabledButtons As B4XSet
+	Private tglZones As B4XView
+	Private TempPolygons As Map = CreateMap()
+	Type GeoMode (ZoomMode As Int, Name As String, Button As B4XView, ClosePolygonWhenLoading As Boolean)
+	Private Const GM_SCALE = "scale", GM_COORDINATE = "coordinate", GM_ZONES = "zones" As String
+	Private GeoModes As Map
+	Private pnlToggles As B4XView
+	Private CurrentGeoMode As GeoMode
+	Private EMPTY_GEO_MODE As GeoMode
+	Public pnlViewEdit As B4XView
+	Public pnlScaleZones As B4XView
 End Sub
 
 Public Sub Initialize (Parent As B4XView)
 	Parent.LoadLayout("RightPane")
+	pnlToggles.Visible = False
+	DisabledButtons.Initialize
 	ZoomPolygonOverlay1.ZoomManager = Me
 	Label1.TooltipText = Label1.Text
 	Label2.TooltipText = Label2.Text
 	mp = B4XPages.MainPage
 	btnCRS.Tag = 0
 	crsSearch.Initialize
+	GeoModes.Initialize
+	CreateGeoMode(ZoomPolygonOverlay1.MODE_SCALE, GM_SCALE, tglScale)
+	CreateGeoMode(ZoomPolygonOverlay1.MODE_POINT, GM_COORDINATE, tglCoordinage)
+	CreateGeoMode(ZoomPolygonOverlay1.MODE_POLYGONS, GM_ZONES, tglZones)
+	pnlZones.Visible = False
 End Sub
 
-Public Sub SetBitmap
+Public Sub SetBitmapForScale
 	ZoomPolygonOverlay1.SetBitmap(mp.Image.ScaledImage)
 	ZoomPolygonOverlay1.Clear
 	txtScaleCM.Text = ""
 	lblScale.Text = ""
+	pnlToggles.Visible = True
+	CurrentGeoMode = EMPTY_GEO_MODE
 	ScaleLineSet(0)
-	ZoomPolygonOverlay1.NoDrawing = False
 	Dim image As SBSImage = mp.Image
+	TempPolygons = B4XCollections.MergeMaps(image.StoredValues.Get("points"), Null)
+	For Each mode As GeoMode In GeoModes.Values
+		If TempPolygons.ContainsKey(mode.Name) = False Then
+			TempPolygons.Put(mode.Name, B4XCollections.CreateList)
+		End If
+	Next
 	If image.ScaleCM = 0 Then
+		EnterGeoMode(tglScale.Tag)
+		SetDisabledModes(Array(tglZones))
 		pnlZones.Visible = False
 		pnlScale.SetVisibleAnimated(500, True)
-		ZoomPolygonOverlay1.PolygonMode = False
-		txtX.Text = image.StoredValues.GetDefault("left", 0)
-		txtY.Text = image.StoredValues.GetDefault("top", 0)
+		txtX.Text = image.StoredValues.GetDefault("x", 0)
+		txtY.Text = image.StoredValues.GetDefault("y", 0)
 		txtScaleCM.Text = image.StoredValues.GetDefault("scale_cm", "")
-		If image.StoredValues.ContainsKey("scale_points") Then
-			ZoomPolygonOverlay1.CurrentPolygon = ZoomPolygonOverlay1.ListToPolygon(image.StoredValues.Get("scale_points"))
-			ZoomPolygonOverlay1.ClosePolygon
-			ZoomPolygonOverlay1.Refresh
-		End If
+		
+		Log(tglScale.Checked & " " & tglScale.Enabled)
 		btnCRS.Tag = image.StoredValues.GetDefault("epsg_code", 0)
 		If btnCRS.Tag > 0 Then
 			btnCRS.Text = mp.PythonManager.CrsCodeToDescription(btnCRS.Tag)
@@ -66,25 +91,76 @@ Public Sub SetBitmap
 	End If
 End Sub
 
+Private Sub tglMode_SelectedChange(Selected As Boolean)
+	Dim btn As B4XView = Sender
+	btn.Enabled = Not(DisabledButtons.Contains(btn)) And Not(Selected)
+	If mp.Image.FilePath = "" Then Return
+	Dim Mode As GeoMode = btn.Tag
+	If Selected Then
+		EnterGeoMode(Mode)
+	End If
+End Sub
+
+Private Sub EnterGeoMode(NewMode As GeoMode)
+	If NewMode = CurrentGeoMode Then Return
+	pnlScaleZones.Visible = True
+	pnlViewEdit.Visible = False
+	If Initialized(CurrentGeoMode) Then
+		TempPolygons.Put(CurrentGeoMode.Name, PolygonsToJson)
+	End If
+	CurrentGeoMode = NewMode
+	NewMode.Button.Checked = True
+	ZoomPolygonOverlay1.Mode = NewMode.ZoomMode
+	JsonToPolygons(TempPolygons.Get(NewMode.Name))
+	ZoomPolygonOverlay1.Refresh
+End Sub
+
 Public Sub ClearBitmap
-	ZoomPolygonOverlay1.Clear
 	ZoomPolygonOverlay1.SetBitmap(Null)
+	ZoomPolygonOverlay1.Mode = ZoomPolygonOverlay1.MODE_NONE
 	pnlScale.Visible = False
 	pnlZones.Visible = False
 End Sub
 
+Private Sub SetDisabledModes(Buttons As List)
+	DisabledButtons.Clear
+	For Each mode As GeoMode In GeoModes.Values
+		Dim btn As B4XView = mode.Button
+		If Buttons.IndexOf(btn) > -1 Then
+			DisabledButtons.Add(btn)
+			btn.Enabled = False
+		Else
+			btn.Enabled = Not(btn.Checked)
+		End If
+	Next
+End Sub
+
+Private Sub JsonToPolygons(Polygons As List)
+	If Initialized(Polygons) And Polygons.Size > 0 Then
+		If CurrentGeoMode.ClosePolygonWhenLoading Then
+			ZoomPolygonOverlay1.CurrentPolygon = ZoomPolygonOverlay1.ListToPolygon(Polygons.Get(0))
+			ZoomPolygonOverlay1.ClosePolygon 'raise the event
+		Else
+			For Each Pol As List In Polygons
+				ZoomPolygonOverlay1.Polygons.Add(ZoomPolygonOverlay1.ListToPolygon(Pol))
+			Next
+		End If
+	End If
+End Sub
+
+Private Sub PolygonsToJson As List
+	Dim Polygons As List = B4XCollections.CreateList
+	For Each pol As POPolygon In ZoomPolygonOverlay1.Polygons
+		Polygons.Add(ZoomPolygonOverlay1.PolygonToList(pol))
+	Next
+	Return Polygons
+End Sub
+
 Private Sub SwitchToZones
+	EnterGeoMode(tglZones.Tag)	
+	SetDisabledModes(Array(tglScale, tglCoordinage))
 	pnlScale.Visible = False
 	pnlZones.SetVisibleAnimated(500, True)
-	ZoomPolygonOverlay1.PolygonMode = True
-	ZoomPolygonOverlay1.Clear
-	If mp.image.StoredValues.ContainsKey("zones") Then
-		Dim polygons As List = mp.image.StoredValues.Get("zones")
-		For Each pol As List In polygons
-			ZoomPolygonOverlay1.Polygons.Add(ZoomPolygonOverlay1.ListToPolygon(pol))
-		Next
-		ZoomPolygonOverlay1.Refresh
-	End If
 End Sub
 
 Public Sub ScaleLineSet(Length As Double)
@@ -94,16 +170,23 @@ Public Sub ScaleLineSet(Length As Double)
 	CalcScale
 End Sub
 
+Public Sub PointSet
+	TempPolygons.Put(GM_COORDINATE, PolygonsToJson)
+	CalcScale
+End Sub
+
 Private Sub btnApprove_Click
 	Dim scale As Double = CalcScale
 	mp.MyLog($"Scale set to $1.3{scale} cm/pixel"$)
 	Dim Image As SBSImage = mp.Image
 	Image.ScaleCM = scale
-	Image.TopCoordinate = txtY.Text
-	Image.LeftCoordinate = txtX.Text
+	Dim pxy As POPoint = ZoomPolygonOverlay1.ListToPolygon(TempPolygons.Get(GM_COORDINATE).As(List).Get(0)).Points.Get(0)
+	Image.TopCoordinate = txtY.Text + pxy.y * scale / 100
+	Image.LeftCoordinate = txtX.Text - pxy.x * scale / 100
 	Image.EPSG_Code = btnCRS.Tag
-	Image.StoredValues = B4XCollections.MergeMaps(Image.StoredValues, CreateMap("scale_points": ZoomPolygonOverlay1.PolygonToList(ZoomPolygonOverlay1.Polygons.Get(0)) _
-		, "left": Image.LeftCoordinate, "top": Image.TopCoordinate, "scale_cm": txtScaleCM.Text, "epsg_code": Image.EPSG_Code))
+	Dim m As Map = CreateMap("x": txtX.Text, "y": txtY.Text, "scale_cm": txtScaleCM.Text, "epsg_code": Image.EPSG_Code, _
+		"points": TempPolygons)
+	Image.StoredValues = B4XCollections.MergeMaps(Image.StoredValues, m)
 	Image.PersistStoredValues
 	pnlScale.SetVisibleAnimated(300, False)
 	Image.ManualSetCRS = True
@@ -113,38 +196,35 @@ Private Sub btnApprove_Click
 	SwitchToZones
 End Sub
 
-
-
-Private Sub txtScales_TextChanged (Old As String, New As String)
-	CalcScale
+Private Sub btnApproveZones_Click
+	TempPolygons.Put(GM_ZONES, PolygonsToJson)
+	mp.Image.StoredValues.Put("points", TempPolygons)
+	mp.Image.PersistStoredValues
+	mp.Image.Zones = B4XCollections.CreateList(ZoomPolygonOverlay1.Polygons)
+	mp.UpdateState
+	ZoomPolygonOverlay1.Mode = ZoomPolygonOverlay1.MODE_NONE
+	pnlZones.Visible = False
+	pnlScaleZones.Visible = False
 End Sub
 
+
 Private Sub CalcScale As Double
+	Dim scale As Double
+	Dim enabled As Boolean = True
 	If ScaledLengthPixels > 0 And IsNumber(txtScaleCM.Text) And txtScaleCM.Text > 0 _
 		And IsNumber(txtX.Text) And IsNumber(txtY.Text) And btnCRS.Tag > 0 Then
 		Dim scale As Double = txtScaleCM.Text / ScaledLengthPixels
 		lblScale.Text = $"scale: $1.2{scale}"$
-		btnApprove.Enabled = True
-		Return scale
 	Else
-		btnApprove.Enabled = False
+		enabled = False
 		lblScale.Text = ""
-		Return 0
 	End If
+	enabled = enabled And TempPolygons.Get(GM_COORDINATE).As(List).Size = 1
+	btnApprove.Enabled = enabled
+	Return scale
 End Sub
 
-Private Sub btnApproveZones_Click
-	Dim Polygons As List = B4XCollections.CreateList
-	For Each pol As POPolygon In ZoomPolygonOverlay1.Polygons
-		Polygons.Add(ZoomPolygonOverlay1.PolygonToList(pol))
-	Next
-	mp.Image.StoredValues.Put("zones", Polygons)
-	mp.Image.PersistStoredValues
-	mp.Image.Zones = B4XCollections.CreateList(ZoomPolygonOverlay1.Polygons)
-	mp.UpdateState
-	ZoomPolygonOverlay1.NoDrawing = True
-	pnlZones.Visible = False
-End Sub
+
 
 Private Sub btnClear_Click
 	ZoomPolygonOverlay1.Clear
@@ -184,3 +264,18 @@ End Sub
 
 
 
+Private Sub CreateGeoMode (ZoomMode As Int, Name As String, Button As B4XView) As GeoMode
+	Dim t1 As GeoMode
+	t1.Initialize
+	t1.ZoomMode = ZoomMode
+	t1.Name = Name
+	t1.Button = Button
+	t1.ClosePolygonWhenLoading = ZoomMode <> ZoomPolygonOverlay1.MODE_POLYGONS
+	Button.Tag = t1
+	GeoModes.Put(t1.Name, t1)
+	Return t1
+End Sub
+
+Private Sub txtScales_TextChanged (Old As String, New As String)
+	CalcScale
+End Sub

@@ -15,8 +15,13 @@ Sub Class_Globals
 	Private txtScale1 As B4XFloatTextField
 	Private txtScale2 As B4XFloatTextField
 	Private btnSplit As B4XView
-	Public SelectedModel As Model
+	Private SelectedModel As Model
 	Private lblWarning As B4XView
+	
+	Private B4XImageView1 As B4XImageView
+	Private lblExample As B4XView
+	Private xui As XUI
+	Private ModelFolder As String
 End Sub
 
 Public Sub Initialize 
@@ -30,7 +35,7 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 	geo.Initialize
 	mp.SetTextFieldFontSizes(txtScale1)
 	mp.SetTextFieldFontSizes(txtScale2)
-	Dim ModelFolder As String = File.Combine(mp.StoneByStoneFolder, "models")
+	ModelFolder = File.Combine(mp.StoneByStoneFolder, "models")
 	mp.Models.Clear
 	cmbModels.Items.Clear
 	For Each JsonFile As String In B4XFileUtils.ListFilesPlus(ModelFolder, False, Array(".json"))
@@ -46,9 +51,11 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 		m.Path = File.Combine(ModelFolder, data.Get("file"))
 		m.Scale = data.Get("scale")
 		m.TileStride = data.Get("tile_stride")
+		m.ExampleImagePath = data.GetDefault("example_image", "")
 		mp.Models.Put(m.Name, m)
 		cmbModels.Items.Add(m.Name)
 	Next
+	lblExample.Visible = False
 	txtScale2.Text = image.StoredValues.GetDefault("scale2", "")
 	Dim StoredModel As String = image.StoredValues.GetDefault("model", "")
 	If mp.Models.ContainsKey(StoredModel) Then
@@ -58,6 +65,7 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 	Else
 		Dim SelectedModel As Model
 	End If
+
 End Sub
 
 Public Sub UpdateState
@@ -83,6 +91,7 @@ Public Sub UpdateState
 				End If
 			Next
 		Next
+		If Warning <> "" Then Warning = "Warnings:" & CRLF & Warning
 		lblWarning.Text = Warning
 	End If
 End Sub
@@ -96,24 +105,29 @@ Private Sub Split
 		Dim ZonesJson As String = CreateZones
 		
 		File.MakeDir(folder, "")
-'		If File.Exists(folder, "zones.geojson") Then
-'			If ZonesJson = File.ReadString(folder, "zones.geojson") Then
-'				If File.ListFiles(folder).Size > 1 Then
-'					mp.MyLog(folder & ": Tiles already split. Skipping.")
-'					Continue
-'				End If
-'			End If
-'		End If
+		If File.Exists(folder, "zones.geojson") Then
+			If ZonesJson = File.ReadString(folder, "zones.geojson") Then
+				If File.Exists(folder, "tiles_complete") Then
+					mp.MyLog(folder & ": Tiles already split. Skipping.")
+					Continue
+				End If
+			End If
+		End If
 		B4XFileUtils.DeleteFolder(folder, False)
 		File.WriteString(folder, "zones.geojson", ZonesJson)
 		Wait For (mp.PythonManager.SplitTile(image, DetectionScale)) Complete (Result As PyWrapper)
+		If Result.IsSuccess Then
+			File.WriteString(folder, "tiles_complete", "")
+		Else
+			mp.MyLog("Failed to split images.")
+			Return
+		End If
 	Next
-	
+	mp.SplitTaskCompletedSucessfully
 End Sub
 
 Private Sub CreateZones As String
-	Dim scale As Double = (image.ImageWidth / image.ScaledImage.Width) * (image.ScaleCM / 100)
-	Dim Zones As Map = geo.Generate(image.Zones, image.TopCoordinate, image.LeftCoordinate, scale, image.EPSG_Code)
+	Dim Zones As Map = geo.Generate(image.Zones, image.TopCoordinate, image.LeftCoordinate, image.PreviewScaleMeters, image.EPSG_Code)
 	Dim ZonesJson As String = Zones.As(JSON).ToCompactString
 	Return ZonesJson
 End Sub
@@ -122,6 +136,13 @@ Private Sub cmbModels_ValueChanged (Value As Object)
 	If Value = Null Then Return
 	Dim m As Model = mp.Models.Get(Value)
 	lblModelDescription.Text = m.Description
+	If m.ExampleImagePath <> "" Then
+		B4XImageView1.Bitmap = xui.LoadBitmap(ModelFolder, m.ExampleImagePath)
+		lblExample.Visible = True
+	Else
+		B4XImageView1.Clear
+		lblExample.Visible = False
+	End If
 	SelectedModel = m
 	Dim r As Double = SelectedModel.Scale / image.ScaleCM
 	txtScale1.Text =  $"$1.3{IIf(r < 1.2 And r > 0.8, image.ScaleCM, SelectedModel.Scale}"$)

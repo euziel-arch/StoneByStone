@@ -49,3 +49,30 @@
     -fx-text-fill: #526174;
     -fx-opacity: 1;
 }
+
+.toggle-button {
+    -fx-background-color: #f7f8fa;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 4 12;
+    -fx-text-fill: #243044;
+}
+
+.toggle-button:hover {
+    -fx-background-color: #e2e8f0;
+}
+
+
+.toggle-button:focused {
+    -fx-border-color: #5278ad;
+}
+
+.toggle-button:disabled {
+    -fx-background-color: #f0f2f5;
+    -fx-text-fill: #526174;
+    -fx-opacity: 1;
+}
+.toggle-button:selected:disabled {
+    -fx-background-color: #287BF9;
+    -fx-text-fill: #FFFFFF;
+}

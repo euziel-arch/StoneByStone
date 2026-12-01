@@ -168,8 +168,8 @@ class ImagesSetManager:
             raise Exception("crs is missing")
         if len(args.img_spec) != 4:
             raise Exception("img_spec should be 4 elements: scale (meters), scale (pixels), left coordinate, top coordinate")
-        img_file: Path = args.input
-        target_file: Path = args.output
+        img_file: Path = args.input[0]
+        target_file: Path = args.output[0]
         meters_per_pixel = args.img_spec[0] / args.img_spec[1]
         if meters_per_pixel > 0.1:
             raise Exception(f"{meters_per_pixel} is too big. Check img_spec")

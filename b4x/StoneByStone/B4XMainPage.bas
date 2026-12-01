@@ -12,7 +12,7 @@ Version=9.85
 'Open local Python shell: ide://run?File=%PROJECT%\Objects\Python\WinPython+Command+Prompt.exe
 'Open global Python shell - make sure to set the path under Tools - Configure Paths. Do not update the internal package.
 'ide://run?File=%B4J_PYTHON%\..\WinPython+Command+Prompt.exe
-
+#IgnoreWarnings: 30
 Public Sub Class_Globals
 	Private Root As B4XView
 	Private xui As XUI
@@ -31,7 +31,8 @@ Public Sub Class_Globals
 	Public PythonManager As PythonManager 'ignore
 	
 	Type Model (Path As String, Name As String, Description As String, Scale As Double, _
-		MinStoneSize As Int, MaxStoneSize As Int, DefaultScore As Double, JsonFile As String, TileStride As Int)
+		MinStoneSize As Int, MaxStoneSize As Int, DefaultScore As Double, JsonFile As String, TileStride As Int, _
+		ExampleImagePath As String)
 	Public Image As SBSImage
 	Private fcPython, fcImage As FileChooser
 	Private BasePanel As B4XView
@@ -50,7 +51,10 @@ Public Sub Class_Globals
 	Private btnReload As B4XView
 	Public Const CONTENT_EMPTY = 0, CONTENT_SPLIT = 1, CONTENT_INFER = 2 As Int
 	Public ContentMode As Int = CONTENT_EMPTY
-	Public SplitTask As SplitTask 'ignore
+	Public SplitTask As SplitTask
+	Public InferTask As InferTask
+	Public ViewEditManager As ViewEditManager
+	Private RecentFiles As RecentFilesManager
 End Sub
 
 Public Sub Initialize
@@ -70,6 +74,8 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	zoom.Initialize(BasePanel)
 	splitVertical.LoadLayout("TopLeft")
 	splitVertical.LoadLayout("logsLayout")
+	RecentFiles.Initialize(Me, "RecentFiles", MenuBar1.Menus.Get(0))
+	ResetImage
 	PythonManager.Initialize
 	splitVertical.DividerPositions = Array As Double(0.7)
 	If File.Exists(xui.DefaultFolder, "settings.txt") Then
@@ -88,9 +94,17 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	CollectMenuItems(MenuBar1.Menus)
 	txtImageFileDD.Initialize(txtImageFile, Array("jpg", "png", "tif", "tiff"), "txtImageFileDD")
 	SplitTask.Initialize
+	InferTask.Initialize
+	ViewEditManager.Initialize
 	UpdateState
 	Sleep(0)
 	txtLogs.RequestFocus
+End Sub
+
+Private Sub ResetImage
+	Dim img As SBSImage
+	img.Initialize("")
+	Image = img
 End Sub
 
 Public Sub SetTextFieldFontSizes(txt As B4XFloatTextField)
@@ -116,10 +130,11 @@ Public Sub UpdateState
 		MyLog("Select image file.")
 	End If
 	btnBrowseImage.Enabled = PythonManager.PythonReady
-	btnReload.Enabled = PythonManager.PythonReady and Initialized(Image)
+	btnReload.Enabled = PythonManager.PythonReady And Image.Valid
 	txtImageFileDD.Enabled = btnBrowseImage.Enabled
 	MenuItems.Get("geotiff").As(MenuItem).Enabled = Image.ManualSetCRS And PythonManager.PythonReady
-	MenuItems.Get("working_folder").As(MenuItem).Enabled = Image.WorkingFolder <> ""
+	MenuItems.Get("working_folder").As(MenuItem).Enabled = Image.Valid
+	MenuItems.Get("previous_detection").As(MenuItem).Enabled = Image.PreviousDetectionValid 
 	If ContentMode = CONTENT_EMPTY And Initialized(Image.Zones) Then
 		ShowSplitTask
 	Else if ContentMode = CONTENT_SPLIT Then
@@ -129,7 +144,15 @@ Public Sub UpdateState
 		Else
 			SplitTask.UpdateState
 		End If
+	Else If ContentMode = CONTENT_INFER Then
+		If Image.DetectionScale1 <= 0 Then
+			pnlContent.RemoveAllViews
+			ContentMode = CONTENT_EMPTY
+		Else
+			InferTask.UpdateState
+		End If
 	End If
+	RecentFiles.SetEnabled(btnBrowseImage.Enabled)
 End Sub
 
 
@@ -152,12 +175,23 @@ Private Sub MenuBar1_Action
 		Case "working_folder"
 			Dim fx As JFX
 			fx.ShowExternalDocument(File.GetUri(Image.WorkingFolder, ""))
+		Case "previous_detection"
+			ShowDetection
 	End Select
+End Sub
+
+Public Sub ShowDetection
+	ViewEditManager.ViewDetection(Image.PreviousDetectionPath)
 End Sub
 
 Private Sub ShowSplitTask
 	ContentMode = CONTENT_SPLIT	
 	SplitTask.EnterSplitTask(pnlContent)
+End Sub
+
+Public Sub SplitTaskCompletedSucessfully
+	ContentMode = CONTENT_INFER
+	InferTask.Enter(pnlContent)
 End Sub
 
 Private Sub SelectPythonPath
@@ -218,7 +252,7 @@ Private Sub btnBrowseImage_Click
 	End If
 	Dim img As String = fcImage.ShowOpen(B4XPages.GetNativeParent(Me))
 	If img = "" Then Return
-	txtImageFile.Text = img
+	
 	LoadImage(img)
 End Sub
 
@@ -232,6 +266,16 @@ Private Sub btnReload_Click
 End Sub
 
 Private Sub LoadImage(Path As String)
+	txtImageFile.Text = Path
+	If PythonManager.RunningTask = True Then
+		PythonManager.Restart
+		Sleep(1000)
+		Do While PythonManager.PythonReady = False
+			Sleep(500)
+		Loop
+	End If
+	RecentFiles.AddFile(Path)
+	RecentFiles.SaveList
 	zoom.ClearBitmap
 	Dim simg As SBSImage
 	simg.Initialize(Path)
@@ -246,13 +290,18 @@ Private Sub LoadImage(Path As String)
 		Else
 			MyLog($"Image scale: $1.3{Image.ScaleCM} cm / pixel"$)
 		End If
-		zoom.SetBitmap
+		zoom.SetBitmapForScale
+		If Image.PreviousDetectionValid Then
+			MyLog("Previous detection available. Choose Tools - Show Previous Detection to load.")
+		End If
 	End If
 	UpdateState
 	HideProgress
 End Sub
 
-
+Private Sub RecentFiles_Click (Path As String)
+	LoadImage(Path)
+End Sub
 
 Public Sub ShowIndeterminateProgress
 	ProgressBarCounter = ProgressBarCounter + 1
@@ -290,8 +339,6 @@ Private Sub CollectMenuItems(Items As List)
 	Next
 End Sub
 
-
-
 'Returns the substring from StartIndex up to, but excluding, EndIndex.
 'Negative indices count back from the end. Omit EndIndex or pass 0 to include the rest of the string.
 'Indices are clamped to the string bounds.
@@ -308,4 +355,33 @@ Public Sub SubString(s As String, StartIndex As Int, EndIndex As Int = 0) As Str
 	End If
 	If EndIndex <= StartIndex Then Return ""
 	Return s.SubString2(StartIndex, EndIndex)
+End Sub
+
+'Parameters: SelectedIndex as Int, 2 or more RadioButtons or ToggleButtons
+'DesignerScript: {Class}.SetToggleGroup(0,RadioButton1,Radiobutton2)
+Public Sub SetToggleGroup(DesignerArgs As DesignerArgs)
+	If DesignerArgs.FirstRun = False Then Return
+	Dim SelectedIndex As Int = DesignerArgs.Arguments.Get(0)
+	Dim RBG As JavaObject
+	RBG.InitializeNewInstance("javafx.scene.control.ToggleGroup",Null)
+	For i = 1 To DesignerArgs.Arguments.Size - 1
+		Dim RB As JavaObject = DesignerArgs.GetViewFromArgs(i)
+		RB.RunMethod("setToggleGroup",Array(RBG))
+		CSSUtils.SetStyleProperty(RB, "-fx-border-color", "#d9dee5")
+		If i = 1 Then
+			CSSUtils.SetStyleProperty(RB, "-fx-background-radius", "5 0 0 5")
+			CSSUtils.SetStyleProperty(RB, "-fx-border-radius", "5 0 0 5")
+			CSSUtils.SetStyleProperty(RB, "-fx-border-width", "1 0 1 1")
+		Else If i = DesignerArgs.Arguments.Size - 1 Then
+			CSSUtils.SetStyleProperty(RB, "-fx-background-radius", "0 5 5 0")
+			CSSUtils.SetStyleProperty(RB, "-fx-border-radius", "0 5 5 0")
+			CSSUtils.SetStyleProperty(RB, "-fx-border-width", "1")
+		Else
+			CSSUtils.SetStyleProperty(RB, "-fx-border-width", "1 0 1 1")
+			CSSUtils.SetStyleProperty(RB, "-fx-border-radius", "0")
+		End If
+	Next
+	If SelectedIndex < 0 Or SelectedIndex > DesignerArgs.Arguments.Size - 2 Then
+		SelectedIndex = 0
+	End If
 End Sub

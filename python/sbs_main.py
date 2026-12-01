@@ -58,8 +58,8 @@ def create_tiles_params_from_tfw(filename: str, scale: float, crs: str) -> Tiles
 
 def cl_create_tiles(args: argparse.Namespace):
     """Tiles splitting via the command line interface."""
-    input_tif: Path = args.input
-    output_folder: Path = args.output
+    input_tif: Path = args.input[0]
+    output_folder: Path = args.output[0]
 
     zones: Optional[GeoDataFrame] = None
     if args.zones_file is not None:
@@ -97,7 +97,7 @@ def detect_shapes(tiles_folder, model_type: ModelType, keep_gt_data: bool, for_t
                   keep_large_stones_before_merge: bool) -> InferenceResults:
     #inference code.
     print(model_type.file)
-    model = ModelManager(model_type=model_type, pretrained=True, trained_model_file=model_type.model())
+    model = ModelManager(model_type=model_type, pretrained=True, trained_model_file=model_type.file)
     dataset = HUDataset(image_files=[f for f in Path(tiles_folder).glob(config.tiles_params.tile_prefix + "*.jpg")]
                         , model=model, model_type=model_type,
                         transform=None, load_meta_data=False)
@@ -106,11 +106,11 @@ def detect_shapes(tiles_folder, model_type: ModelType, keep_gt_data: bool, for_t
         return InferenceResults()
     loader = DataLoader(dataset, batch_size=batch_size, collate_fn=dataset.loader_collate)
     res = model.inference(input_data=loader, params=InferenceParams(keep_gt_data=keep_gt_data, calc_metrics=False,
-                                                                    remove_with_in_shapes=not model_type.is_walls,
+                                                                    remove_with_in_shapes=True,
                                                                     remove_objects_close_to_bounds=not for_training_generation,
                                                                     score_threshold=score_threshold,
                                                                     max_detections_per_tile=1000, model_type=model_type, max_overlap=max_overlap, remove_large_stones_before_merge=not keep_large_stones_before_merge,
-                                                                    oklab=model_type.oklab))
+                                                                    oklab=False))
     return res
 
 def cl_generate_annotations(args: argparse.Namespace):
@@ -151,100 +151,67 @@ def rescale_annotated_tiles(args: argparse.Namespace):
         json.dump(data, open(Path(args.output_folder, json_file.name), "w"))
 
 def cl_infer(args: argparse.Namespace) -> Path:
-    """Inference of stones and walls via the command line interface.
-    Generates the following SHAPE layers:
-    {site_name}_walls.shp - walls (usually not used directly)
-    {site_name}_stones.shp - stones layer
-    {site_name}_walls_stones.shp - intersection between stones and walls - wall stones
-    {site_name}_heatmap.tiff - stone density heatmap
-    {site_name}_figure.jpg - stone and walls figure for demonstration purposes"""
 
-    input_folder: Path = args.input
-    site_name: str = args.site_name
-    if site_name == "":
-        if input_folder.is_file():
-            site_name = input_folder.stem.replace(".", "_")
-        else:
-            raise Exception("-site_name cannot be empty")
-    config.print_device()
-    if not input_folder.is_dir():
-        input_folder = input_folder.parent
-    stone_tiles = Path(input_folder, args.model.tiles_folder)
-    output_folder = input_folder
-    verify_paths([stone_tiles, Path(stone_tiles, "tile.json"), output_folder])
-    walls_file = Path(output_folder, f"{site_name}_walls.gpkg")
-    stones_file = Path(output_folder, f"{site_name}.{"shp" if args.shp else "gpkg"}")
-    walls_stones_file = Path(output_folder, f"{site_name}_walls_stones.gpkg")
-    # heatmap_file = Path(output_folder, f"{site_name}_heatmap.tiff")
-    fig_file = Path(output_folder, f"{site_name}_fig.jpg")
-    site_stats = SiteStats(site_name)
-    if overwrite_or_create_file(stones_file, args):
-        polygons = []
-        multi_params = TilesParams.from_file(Path(stone_tiles, "tile.json"))
-        params: Optional[TilesParams] = None
-        for params, stone_min_size, stone_max_size in zip(multi_params, args.stone_min_sizes, args.stone_max_sizes):
-            config.tiles_params = params
-            config.set_min_max_shape_area_cm2(stone_min_size, stone_max_size)
-            model_type = args.model
-            print("Detecting " + model_type.name + ", score_threshold=" + str(round(args.stone_score_threshold, 2)))
-            res = detect_shapes(stone_tiles, model_type=model_type, keep_gt_data=False,
-                          for_training_generation=False, score_threshold=args.stone_score_threshold, max_overlap=args.max_overlap, batch_size=args.batch_size,
-                                keep_large_stones_before_merge=args.keep_large_stones_before_merge)
-            low_mrr = res.polygons["mrr_fill"] <= args.min_mrr
-            print("removed stones because of low_mrr:", low_mrr.sum())
-            p = res.polygons[~low_mrr]
-            low_convex = res.polygons["convex"] <= args.min_convex
-            print("removed stones because of low convex:", low_convex.sum())
-            p = p.loc[~low_convex]
-            polygons.append(p)
+    output_file: Path = args.output[0]
+    fig_file: Path = args.output[1]
+    thumbnail_file: Path = args.output[2]
+    polygons = []
+    params: Optional[TilesParams] = None
+    for tiles_folder, stone_min_size, stone_max_size in zip(args.input, args.stone_min_sizes, args.stone_max_sizes):
+        config.tiles_params = TilesParams.from_file(Path(tiles_folder, "tile.json"))[0]
+        params = config.tiles_params
+        config.set_min_max_shape_area_cm2(stone_min_size, stone_max_size)
+        model_type = args.model
+        print("Detecting " + model_type.label + ", score_threshold=" + str(round(args.stone_score_threshold, 2)))
+        res = detect_shapes(tiles_folder, model_type=model_type, keep_gt_data=False,
+                      for_training_generation=False, score_threshold=args.stone_score_threshold, max_overlap=args.max_overlap, batch_size=args.batch_size,
+                            keep_large_stones_before_merge=args.keep_large_stones_before_merge)
+        low_mrr = res.polygons["mrr_fill"] <= args.min_mrr
+        print("removed stones because of low_mrr:", low_mrr.sum())
+        p = res.polygons[~low_mrr]
+        low_convex = res.polygons["convex"] <= args.min_convex
+        print("removed stones because of low convex:", low_convex.sum())
+        p = p.loc[~low_convex]
+        polygons.append(p)
 
-        for i in range(len(polygons) - 1):
-            for j in range(i + 1, len(polygons)):
-                gdf_a = polygons[i]
-                gdf_b = polygons[j]
-                A = gdf_a.geometry.values
-                B = gdf_b.geometry.values
-                tree = STRtree(B)
-                idx_a, idx_b = tree.query(A, predicate="intersects")
-                geom_a = A[idx_a]
-                geom_b = B[idx_b]
-                intersections = geom_a.intersection(geom_b)
-                int_area = np.array([g.area for g in intersections])
-                remove = (int_area / geom_a.area) > args.max_overlap
-                remove = np.unique(idx_a[remove])
-                print(f"removed stones because of overlap with next scale: {remove.shape}")
-                polygons[i] = polygons[i].drop(polygons[i].index[remove])
-        merged = gpd.GeoDataFrame(pd.concat(polygons, ignore_index=True), crs=polygons[0].crs)
-        if args.zones_file is not None:
-            zones = geopandas.read_file(Path(output_folder, args.zones_file))
-            mask = merged.centroid.intersects(zones.union_all())
-            print("removing out of boundaries stones:", (~mask).sum())
-            merged = merged[mask]
-        if args.shp:
-            merged.to_file(str(stones_file))
-        else:
-            merged.to_file(str(stones_file), driver="GPKG", layer=f"{site_name.split("_", 1)[0]}_{args.model.name}")
-    stones: GeoDataFrame = gpd.read_file(stones_file)
-    if not args.skip_walls and overwrite_or_create_file(walls_stones_file, args):
-        walls: GeoDataFrame = gpd.read_file(walls_file)
-        ModelManager.find_walls_stones(stones, walls, site_stats).to_file(str(walls_stones_file))
-        print("name, mean wall stone area, total wall stone area, detected stones, detected wall stones")
-        print(site_stats.to_csv())
+    for i in range(len(polygons) - 1):
+        for j in range(i + 1, len(polygons)):
+            gdf_a = polygons[i]
+            gdf_b = polygons[j]
+            A = gdf_a.geometry.values
+            B = gdf_b.geometry.values
+            tree = STRtree(B)
+            idx_a, idx_b = tree.query(A, predicate="intersects")
+            geom_a = A[idx_a]
+            geom_b = B[idx_b]
+            intersections = geom_a.intersection(geom_b)
+            int_area = np.array([g.area for g in intersections])
+            remove = (int_area / geom_a.area) > args.max_overlap
+            remove = np.unique(idx_a[remove])
+            print(f"removed stones because of overlap with next scale: {remove.shape}")
+            polygons[i] = polygons[i].drop(polygons[i].index[remove])
+    merged = gpd.GeoDataFrame(pd.concat(polygons, ignore_index=True), crs=polygons[0].crs)
+    if args.zones_file is not None:
+        zones = geopandas.read_file(Path(tiles_folder, args.zones_file))
+        mask = merged.centroid.intersects(zones.union_all())
+        print("removing out of boundaries stones:", (~mask).sum())
+        merged = merged[mask]
+
+    merged.to_file(str(output_file), driver="GPKG", layer=f"{output_file.stem}_{args.model.label}")
+    stones: GeoDataFrame = gpd.read_file(output_file)
     world_width = params.bottom_right_utm_x - params.top_left_utm_x - params.margin_right_meters - params.margin_left_meters
     world_height = params.top_left_utm_y - params.bottom_right_utm_y - params.margin_bottom_meters - params.margin_top_meters
     world_scale = world_height / world_width
     large_size = 60
-    if params is not None and not params.thumbnail == "":
-        _, ax = plt.subplots(figsize=(large_size if world_scale <= 1 else large_size / world_scale, large_size if world_scale >= 1 else large_size * world_scale))
-        img = mpimg.imread(params.thumbnail)
-        ax.imshow(img, extent=(params.top_left_utm_x + params.margin_left_meters, params.bottom_right_utm_x - params.margin_right_meters,
-                               params.bottom_right_utm_y + params.margin_bottom_meters, params.top_left_utm_y - params.margin_top_meters))
-        stones.plot(edgecolor="black", facecolor=(1, 1, 0, 0.2), ax=ax, linewidth=2)
-        plt.axis("off")
-        plt.title(f"{site_name} - {datetime.now():%Y-%m-%d %H:%M} (Stone Tracker v{StoneTrackerVersion:.2f})")
-        plt.tight_layout()
-        plt.savefig(fig_file)
-    return stones_file
+    _, ax = plt.subplots(figsize=(large_size if world_scale <= 1 else large_size / world_scale, large_size if world_scale >= 1 else large_size * world_scale))
+    img = mpimg.imread(thumbnail_file)
+    ax.imshow(img, extent=(params.top_left_utm_x + params.margin_left_meters, params.bottom_right_utm_x - params.margin_right_meters,
+                           params.bottom_right_utm_y + params.margin_bottom_meters, params.top_left_utm_y - params.margin_top_meters))
+    stones.plot(edgecolor="black", facecolor=(1, 1, 0, 0.2), ax=ax, linewidth=2)
+    plt.axis("off")
+    plt.tight_layout()
+    plt.savefig(fig_file)
+    return output_file
 
 def overwrite_or_create_file(file: Path, args: argparse.Namespace) -> bool:
     if file.exists():
@@ -359,14 +326,14 @@ def cl_merge_shapes(args: argparse.Namespace, shape_files: list[Path]):
 
 
 
-def run_actions_per_file(args: argparse.Namespace, shape_files: list[Path]):
+def run_actions(args: argparse.Namespace):
     for action in args.action:
         if action == "create_tiles":
             cl_create_tiles(args)
         elif action == "evaluate" or action == "train":
             cl_train_evaluate(args, action)
         elif action == "infer":
-            shape_files.append(cl_infer(args))
+            cl_infer(args)
         elif action == "generate_annotations":
             cl_generate_annotations(args)
         elif action == "img_to_tif":
@@ -380,26 +347,21 @@ def run_actions_per_file(args: argparse.Namespace, shape_files: list[Path]):
 def process_args(args: argparse.Namespace):
     args.f = True
     print(args)
-    args.model = ModelType(args.model_json)
-    if len(args.stone_detection_scales) == 0:
-        args.stone_detection_scales = [args.model.detection_scale]
-    if args.max_overlap == 0:
-        args.max_overlap = args.model.max_overlap
-    if len(args.stone_min_sizes) == 0:
-        args.stone_min_sizes = [args.model.min_size]
-    if len(args.stone_max_sizes) == 0:
-        args.stone_max_sizes = [args.model.max_size]
-    if args.stone_score_threshold == 0:
-        args.stone_score_threshold = args.model.default_score
+    if args.model_json is not None:
+        args.model = ModelType(args.model_json)
+        if len(args.stone_detection_scales) == 0:
+            args.stone_detection_scales = [args.model.detection_scale]
+        if args.max_overlap == 0:
+            args.max_overlap = args.model.max_overlap
+        if len(args.stone_min_sizes) == 0:
+            args.stone_min_sizes = [args.model.min_size]
+        if len(args.stone_max_sizes) == 0:
+            args.stone_max_sizes = [args.model.max_size]
+        if args.stone_score_threshold == 0:
+            args.stone_score_threshold = args.model.default_score
     if args.force_cpu:
         config.device = "cpu"
-    inputs = args.input
-    shape_files = []
-    for input1 in inputs:
-        args.input = input1
-        run_actions_per_file(args, shape_files)
-    if args.action[-1] == "merge":
-        cl_merge_shapes(args, shape_files)
+    run_actions(args)
 
 class BridgeArgumentParser(argparse.ArgumentParser):
     def error(self, message):
@@ -444,7 +406,7 @@ def parse_args(args: list = None) -> argparse.Namespace:
                             , "rescale_annotated", "create_raster", "analyze_scores", "planes_to_tifs",
                                  "project_planes"], help="Action to perform")
     parser.add_argument("-input", nargs="+", type=Path, help="Input folder or file")
-    parser.add_argument("-output", type=Path, help="Output file")
+    parser.add_argument("-output", type=Path, nargs="+", help="Output file")
     parser.add_argument("-crs", default="EPSG:32636",
                         help="Coordinate reference system to use when creating the tiles. Defaults to EPSG:32636")
     parser.add_argument("-shp", action="store_true")

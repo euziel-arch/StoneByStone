@@ -24,10 +24,16 @@ Sub Class_Globals
 	Private StoredFilePath As String
 	Public Model As Model
 	Public DetectionScale1, DetectionScale2 As Double
+	Public Valid As Boolean
 End Sub
 
 Public Sub Initialize (Path As String)
 	mp = B4XPages.MainPage
+	If Path = "" Then
+		Valid = False
+		Return
+	End If
+	Valid = True
 	FilePath = Path
 	FileSize = File.Size(Path, "")
 	ImageTime = File.LastModified(Path, "")
@@ -38,10 +44,13 @@ Public Sub Initialize (Path As String)
 File hash: ${Hash}"$)
 	File.MakeDir(WorkingFolder, "")
 	StoredFilePath = File.Combine(WorkingFolder, Hash & "_reference.txt")
+	StoredValues = CreateMap()
 	If File.Exists(StoredFilePath, "") Then
-		StoredValues = File.ReadString(StoredFilePath, "").As(JSON).ToMap
-	Else
-		StoredValues = CreateMap()
+		Try
+			StoredValues = File.ReadString(StoredFilePath, "").As(JSON).ToMap
+		Catch
+			mp.MyLog("Error loading stored data: " & LastException)
+		End Try
 	End If
 End Sub
 
@@ -64,6 +73,25 @@ Public Sub TilesFolder(Scale As Double) As String
 	Return folder
 End Sub
 
+Public Sub ScaledImagePath As String
+	Return File.Combine(WorkingFolder, Hash & "_scaled.jpg")
+End Sub
+
 Public Sub getCRS As String
+	If Valid = False Then ThrowException("Invalid image")
 	Return "EPSG:" & EPSG_Code
+End Sub
+
+Public Sub PreviousDetectionValid As Boolean
+	If Valid = False Then Return False
+	Dim path As String = PreviousDetectionPath
+	Return path <> "" And File.Exists(path, "")
+End Sub
+
+Public Sub PreviousDetectionPath As String
+	Return StoredValues.GetDefault("previous_detection", "")
+End Sub
+
+Public Sub PreviewScaleMeters As Double
+	Return ImageWidth / ScaledImage.Width * ScaleCM / 100
 End Sub

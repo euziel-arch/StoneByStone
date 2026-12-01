@@ -91,6 +91,7 @@ Private Sub AfterPythonConnected
 	pyvips = Py.ImportModule("pyvips")
 	Py.ImportModule("rasterio")
 	Py.ImportModule("pyproj.database")
+	Py.ImportModule("geopandas")
 	pyvips.Run("cache_set_max").Arg(0)
 	mp.HideProgress
 	PythonReady = True
@@ -101,6 +102,7 @@ Private Sub AfterPythonConnected
 End Sub
 
 Public Sub Restart
+	PythonReady = False
 	ShortSleep = True
 	mp.HideProgress(True)
 	Py.KillProcess
@@ -148,6 +150,33 @@ Public Sub SplitTile(img As SBSImage, DetectionScale As Double) As ResumableSub
 	Return Result
 End Sub
 
+Public Sub Infer(img As SBSImage, Score As Double, MinSize As List, MaxSize As List, TileFolder As List, OutputFiles As List) As ResumableSub
+	Dim args As List = B4XCollections.CreateList
+	args.Add("infer")
+	args.Add("-input")
+	args.AddAll(TileFolder)
+	args.AddAll(Array("-model_json", img.Model.JsonFile))
+	args.AddAll(Array("-crs", img.CRS))
+	args.Add("-stone_min_sizes")
+	args.AddAll(MinSize)
+	args.Add("-stone_max_sizes")
+	args.AddAll(MaxSize)
+	If img.Zones.Size > 0 Then
+		args.Add("-zones_file")
+		args.Add("zones.geojson")
+	End If
+	args.Add("-output")
+	args.AddAll(OutputFiles)
+	args.Add(IIf(File.Exists(img.ScaledImagePath, ""), img.ScaledImagePath, img.FilePath))
+	args.Add("-batch")
+	args.Add("2")
+	args.Add("-stone_score_threshold")
+	args.Add(Score)
+	Wait For (RunTask(args, False)) Complete (Result As PyWrapper)
+	If Result.IsSuccess = False Then ThrowException(Result.ErrorMessage)
+	Return Result
+End Sub
+
 Public Sub RunTask (Args As List, ShowIndeterminate As Boolean) As ResumableSub
 	For i = 0 To Args.Size - 1
 		Args.Set(i, Args.Get(i).As(String))
@@ -187,10 +216,10 @@ Public Sub LoadAndScaleImage (img As SBSImage) As ResumableSub
 		img.LeftCoordinate = in.Get(2)
 		img.TopCoordinate = in.Get(3)
 	End If
-	If img.ImageWidth.As(Long) * img.ImageHeight > 2000 * 2000 Then
-		Dim ScaledPath As String = File.Combine(img.WorkingFolder, img.Hash & "_scaled.jpg")
+	If img.ImageWidth.As(Long) * img.ImageHeight > 4000 * 4000 Then
+		Dim ScaledPath As String = img.ScaledImagePath
 		If File.Exists(ScaledPath, "") = False Then
-			Dim i As PyWrapper = image.Run("thumbnail_image").Arg(2000).ArgNamed("height", 2000) _
+			Dim i As PyWrapper = image.Run("thumbnail_image").Arg(4000).ArgNamed("height", 4000) _
 				.ArgNamed("size", "down")
 			i.Run("write_to_file").Arg(ScaledPath)
 			Wait For (Py.Flush) Complete (Success As Boolean)
@@ -248,6 +277,20 @@ def ReadTif (path):
 		return [epsg, float(scale), float(left), float(top)]
 "$
 	Return Py.RunCode("ReadTif", Array(Path), Code)
+End Sub
+
+Public Sub LoadShapeFile (path As Object, top As Double, left As Double, scale As Double) As PyWrapper
+	Dim Code As String = $"
+import random
+def LoadShapeFile (path, top, left, scale):
+	shapes = geopandas.read_file(path)
+	res = shapes.geometry.apply(
+	lambda polygon: [v for x, y in polygon.exterior.coords[:-1] for v in ((x - left) / scale , (top - y) / scale)]).tolist()
+	random.shuffle(res)
+	return res
+
+"$
+	Return Py.RunCode("LoadShapeFile", Array(path, top, left, scale), Code)
 End Sub
 
 Private Sub FillCRS As ResumableSub
