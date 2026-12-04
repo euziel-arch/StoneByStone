@@ -8,8 +8,8 @@ Sub Class_Globals
 	Public FilePath As String
 	Public FileSize As Long
 	Public ScaleCM As Double
-	Public ImageWidth As Int
-	Public ImageHeight As Int
+	Public ImageWidth As Long
+	Public ImageHeight As Long
 	Public ScaledImage As B4XBitmap
 	Public LeftCoordinate As Double
 	Public TopCoordinate As Double
@@ -69,7 +69,7 @@ End Sub
 
 Public Sub TilesFolder(Scale As Double) As String
 	Dim scl As String = NumberFormat2(Scale, 1, 4, 2, False)
-	Dim folder As String = File.Combine(WorkingFolder, File.Combine("tiles", Model.Name & "_" & scl))
+	Dim folder As String = File.Combine(WorkingFolder, File.Combine(Hash & "_tiles", Model.Name & "_" & scl))
 	Return folder
 End Sub
 
@@ -84,12 +84,12 @@ End Sub
 
 Public Sub PreviousDetectionValid As Boolean
 	If Valid = False Then Return False
-	Dim path As String = PreviousDetectionPath
-	Return path <> "" And File.Exists(path, "")
+	Dim m As Map = PreviousDetectionMeta
+	Return Initialized(m) And File.Exists(m.Get("shape_file"), "") And File.Exists(m.Get("tiles_folder"), "")
 End Sub
 
-Public Sub PreviousDetectionPath As String
-	Return StoredValues.GetDefault("previous_detection", "")
+Public Sub PreviousDetectionMeta As Map
+	Return StoredValues.Get("previous_detection")
 End Sub
 
 Public Sub PreviewScaleMeters As Double

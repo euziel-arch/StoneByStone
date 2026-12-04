@@ -115,7 +115,10 @@ Private Sub Split
 		End If
 		B4XFileUtils.DeleteFolder(folder, False)
 		File.WriteString(folder, "zones.geojson", ZonesJson)
-		Wait For (mp.PythonManager.SplitTile(image, DetectionScale)) Complete (Result As PyWrapper)
+		Dim ScaledWidth As Int = Min(image.ImageWidth, image.ImageWidth * image.ScaleCM / image.DetectionScale1)
+		Dim ScaledHeight As Int = Min(image.ImageHeight, image.ImageHeight * image.ScaleCM / image.DetectionScale1)
+		Dim scales As List = CalcPyramidScales(DetectionScale, ScaledWidth, ScaledHeight)
+		Wait For (mp.PythonManager.SplitTile(image, scales)) Complete (Result As PyWrapper)
 		If Result.IsSuccess Then
 			File.WriteString(folder, "tiles_complete", "")
 		Else
@@ -124,6 +127,19 @@ Private Sub Split
 		End If
 	Next
 	mp.SplitTaskCompletedSucessfully
+End Sub
+
+Private Sub CalcPyramidScales (TargetScale As Double, FullWidth As Long, FullHeight As Long) As List
+	Dim scales As List = B4XCollections.CreateList
+	scales.Add(TargetScale)
+	Dim ScaledSize As Long = (2500).as(Long) * 2500 * 16
+	Do While ScaledSize < FullHeight * FullWidth
+		ScaledSize = ScaledSize * 16
+		TargetScale = TargetScale * 4
+		scales.Add(TargetScale)
+	Loop
+	Log("Pyramid scaled: " & scales)
+	Return scales
 End Sub
 
 Private Sub CreateZones As String

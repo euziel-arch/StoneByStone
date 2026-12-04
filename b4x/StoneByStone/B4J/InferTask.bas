@@ -98,7 +98,7 @@ Private Sub Detect
 	Dim rs As Object = mp.PythonManager.Infer(image, score, MinSize, MaxSize, TileFolders, OutputFiles)
 	Wait For (rs) Complete (Result As PyWrapper)
 	If Result.IsSuccess Then
-		image.StoredValues.Put("previous_detection", OutputFiles.Get(0))
+		image.StoredValues.Put("previous_detection", CreateMap("shape_file": OutputFiles.Get(0), "tiles_folder": TileFolders.Get(0)))
 		image.PersistStoredValues
 		mp.UpdateState
 		mp.ShowDetection
@@ -106,8 +106,7 @@ Private Sub Detect
 End Sub
 
 Private Sub OutputFiles As List
-	Return Array(File.Combine(image.WorkingFolder, $"${txtName.Text}.gpkg"$), _
-		File.Combine(image.WorkingFolder, $"${txtName.Text}_fig.jpg"$))
+	Return Array(File.Combine(image.WorkingFolder, $"${txtName.Text}.gpkg"$))
 End Sub
 
 Private Sub StoreValues

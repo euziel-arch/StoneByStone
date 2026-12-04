@@ -55,7 +55,7 @@ Public Sub Initialize (Parent As B4XView)
 End Sub
 
 Public Sub SetBitmapForScale
-	ZoomPolygonOverlay1.SetBitmap(mp.Image.ScaledImage)
+	ZoomPolygonOverlay1.SetBitmap("", mp.Image.ScaledImage)
 	ZoomPolygonOverlay1.Clear
 	txtScaleCM.Text = ""
 	lblScale.Text = ""
@@ -116,7 +116,7 @@ Private Sub EnterGeoMode(NewMode As GeoMode)
 End Sub
 
 Public Sub ClearBitmap
-	ZoomPolygonOverlay1.SetBitmap(Null)
+	ZoomPolygonOverlay1.SetBitmap("", Null)
 	ZoomPolygonOverlay1.Mode = ZoomPolygonOverlay1.MODE_NONE
 	pnlScale.Visible = False
 	pnlZones.Visible = False

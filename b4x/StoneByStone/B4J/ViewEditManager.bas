@@ -23,14 +23,15 @@ Public Sub Initialize
 	Parent.As(Pane).PickOnBounds = False
 End Sub
 
-Public Sub ViewDetection (ShapeFile As String)
+Public Sub ViewDetection (TilesFolder As String, ShapeFile As String)
 	tglView.Enabled = False
 	tglView.Checked = True
 	tglEdit.Checked = False
 	tglEdit.Enabled = True
 	zm.pnlViewEdit.Visible = True
 	zm.pnlScaleZones.Visible = False
-	ZoomPolygon.SetBitmap(mp.Image.ScaledImage)
+	
+	ZoomPolygon.SetBitmap(TilesFolder, mp.Image.ScaledImage)
 	ZoomPolygon.Mode = ZoomPolygon.MODE_NONE
 	mp.ShowIndeterminateProgress
 	Dim res As PyWrapper = mp.PythonManager.LoadShapeFile(ShapeFile, mp.Image.TopCoordinate, mp.Image.LeftCoordinate , mp.Image.PreviewScaleMeters)
@@ -60,3 +61,4 @@ Private Sub tglMode_SelectedChange(Selected As Boolean)
 	Dim btn As B4XView = Sender
 	btn.Enabled = Not(Selected)
 End Sub
+

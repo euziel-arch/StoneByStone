@@ -181,7 +181,8 @@ Private Sub MenuBar1_Action
 End Sub
 
 Public Sub ShowDetection
-	ViewEditManager.ViewDetection(Image.PreviousDetectionPath)
+	Dim m As Map = Image.PreviousDetectionMeta
+	ViewEditManager.ViewDetection(m.Get("tiles_folder"), m.Get("shape_file"))
 End Sub
 
 Private Sub ShowSplitTask

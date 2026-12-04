@@ -26,6 +26,7 @@ FileGroup8=Default Group
 FileGroup9=Default Group
 Group=Default Group
 Library1=b4xpages
+Library10=jreflection
 Library2=b4xpreferencesdialog
 Library3=designerutils
 Library4=draganddrop2-b4xlib
@@ -37,6 +38,7 @@ Library9=xui views
 Module1=|relative|..\B4XMainPage
 Module10=|relative|..\ZoomManager
 Module11=ZoomPolygonOverlay
+Module12=ZoomTiles
 Module2=DragDropFloatField
 Module3=|relative|..\GeoJSON
 Module4=InferTask
@@ -46,8 +48,8 @@ Module7=SBSImage
 Module8=SplitTask
 Module9=ViewEditManager
 NumberOfFiles=12
-NumberOfLibraries=9
-NumberOfModules=11
+NumberOfLibraries=10
+NumberOfModules=12
 Version=10.7
 @EndOfDesignText@
 #Region Project Attributes 

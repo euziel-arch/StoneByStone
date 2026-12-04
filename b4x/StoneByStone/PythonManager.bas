@@ -132,8 +132,8 @@ Public Sub GenerateTiff(img As SBSImage) As ResumableSub
 	Return Result
 End Sub
 
-Public Sub SplitTile(img As SBSImage, DetectionScale As Double) As ResumableSub
-	Dim TilesFolder As String = img.TilesFolder(DetectionScale)
+Public Sub SplitTile(img As SBSImage, DetectionScales As List) As ResumableSub
+	Dim TilesFolder As String = img.TilesFolder(DetectionScales.Get(0))
 	Dim args As List = B4XCollections.CreateList
 	args.AddAll(Array("create_tiles", "-input", img.FilePath, "-output", TilesFolder))
 	If img.Zones.Size > 0 Then
@@ -143,7 +143,10 @@ Public Sub SplitTile(img As SBSImage, DetectionScale As Double) As ResumableSub
 	args.AddAll(Array("-img_spec", img.LeftCoordinate, img.TopCoordinate, img.ScaleCM / 100))
 	args.AddAll(Array("-crs", img.CRS))
 	args.AddAll(Array("-model_json", img.Model.JsonFile))
-	args.AddAll(Array("-stone_detection_scale", DetectionScale / 100))
+	args.Add("-stone_detection_scales")
+	For Each s As Double In DetectionScales
+		args.Add(s / 100)
+	Next
 	Wait For (RunTask(args, False)) Complete (Result As PyWrapper)
 	If Result.IsSuccess = False Then ThrowException(Result.ErrorMessage)
 	mp.MyLog("Tiles created: " & TilesFolder)

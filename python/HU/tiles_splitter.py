@@ -27,16 +27,11 @@ def create_tiles(input_image, output_folder, overwrite: bool, multi_tiles_params
             return
     output_folder.mkdir(exist_ok=True, parents=True)
     tiles_json = []
+    orig_img = pyvips.Image.new_from_file(input_image, memory=True, access="random")
     for ix, params in enumerate(multi_tiles_params):
         params.tile_prefix = "tile" + str(ix)
-        img = pyvips.Image.new_from_file(input_image, memory=True, access="random")
-        config.logger.info(f"Original image size: {img.width}*{img.height}, scale: {params.source_scale}m ({params.source_scale * 100}cm)")
-        margin_left = round(params.margin_left_meters / params.source_scale)
-        margin_top = round(params.margin_top_meters / params.source_scale)
-        margin_right = round(params.margin_right_meters / params.source_scale)
-        margin_bottom = round(params.margin_bottom_meters / params.source_scale)
-        print("cropping to: x-", margin_left, "y-", margin_top, "width-", img.width - margin_right - margin_left, "height-", img.height - margin_bottom - margin_top)
-        img = img.crop(margin_left, margin_top, img.width - margin_right - margin_left, img.height - margin_bottom - margin_top)
+        config.logger.info(f"Original image size: {orig_img.width}*{orig_img.height}, scale: {params.source_scale}m ({params.source_scale * 100}cm)")
+        img = orig_img
         if params.target_scale != params.source_scale:
             img = img.resize(params.source_scale / params.target_scale)
             config.logger.info(f"Scaled image size: {img.width}*{img.height}, tile size: {params.tile_width}*{params.tile_height}, target scale: {params.target_scale}m ({params.target_scale * 100}cm)")
@@ -46,8 +41,10 @@ def create_tiles(input_image, output_folder, overwrite: bool, multi_tiles_params
         props = asdict(params)
         props["n_tiles_x"] = n_tiles_x
         props["n_tiles_y"] = n_tiles_y
-        props["bottom_right_utm_x"] = params.top_left_utm_x + img.width * params.target_scale + params.margin_right_meters + params.margin_left_meters
-        props["bottom_right_utm_y"] = params.top_left_utm_y - img.height * params.target_scale - params.margin_top_meters - params.margin_bottom_meters
+        props["bottom_right_utm_x"] = params.top_left_utm_x + img.width * params.target_scale
+        props["bottom_right_utm_y"] = params.top_left_utm_y - img.height * params.target_scale
+        props["full_image_width"] = img.width
+        props["full_image_height"] = img.height
         if create_thumbnail:
             thumb = Path(output_folder.parent, Path(input_image).name).with_suffix(".jpg")
             img.thumbnail_image(2000).write_to_file(thumb)

@@ -42,11 +42,16 @@ class TilesParams:
     thumbnail: str = ""
 
     @classmethod
-    def from_file(cls, filepath) -> List["TilesParams"]:
+    def from_file(cls, filepath) -> list["TilesParams"]:
         """Loads the settings from the JSON file created with tiles_splitter."""
         with open(filepath, "r") as f:
             json_data = json.load(f)
-            return [TilesParams(**j) for j in json_data]
+            res = []
+            for m in json_data[0]:
+                del m["full_image_width"]
+                del m["full_image_height"]
+                res.append(TilesParams(**m))
+            return res
 
     def bounds_to_discard_detected_objects_screen_cord(self, tile_ix: int, tile_iy: int) -> Polygon:
         """Calculates the bounds of included shapes. Shapes that their center is outside these bounds will be detected in adjactent tiles.

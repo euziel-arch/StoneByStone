@@ -154,7 +154,6 @@ def cl_infer(args: argparse.Namespace) -> Path:
 
     output_file: Path = args.output[0]
     fig_file: Path = args.output[1]
-    thumbnail_file: Path = args.output[2]
     polygons = []
     params: Optional[TilesParams] = None
     for tiles_folder, stone_min_size, stone_max_size in zip(args.input, args.stone_min_sizes, args.stone_max_sizes):
@@ -198,19 +197,19 @@ def cl_infer(args: argparse.Namespace) -> Path:
         merged = merged[mask]
 
     merged.to_file(str(output_file), driver="GPKG", layer=f"{output_file.stem}_{args.model.label}")
-    stones: GeoDataFrame = gpd.read_file(output_file)
-    world_width = params.bottom_right_utm_x - params.top_left_utm_x - params.margin_right_meters - params.margin_left_meters
-    world_height = params.top_left_utm_y - params.bottom_right_utm_y - params.margin_bottom_meters - params.margin_top_meters
-    world_scale = world_height / world_width
-    large_size = 60
-    _, ax = plt.subplots(figsize=(large_size if world_scale <= 1 else large_size / world_scale, large_size if world_scale >= 1 else large_size * world_scale))
-    img = mpimg.imread(thumbnail_file)
-    ax.imshow(img, extent=(params.top_left_utm_x + params.margin_left_meters, params.bottom_right_utm_x - params.margin_right_meters,
-                           params.bottom_right_utm_y + params.margin_bottom_meters, params.top_left_utm_y - params.margin_top_meters))
-    stones.plot(edgecolor="black", facecolor=(1, 1, 0, 0.2), ax=ax, linewidth=2)
-    plt.axis("off")
-    plt.tight_layout()
-    plt.savefig(fig_file)
+    # stones: GeoDataFrame = gpd.read_file(output_file)
+    # world_width = params.bottom_right_utm_x - params.top_left_utm_x - params.margin_right_meters - params.margin_left_meters
+    # world_height = params.top_left_utm_y - params.bottom_right_utm_y - params.margin_bottom_meters - params.margin_top_meters
+    # world_scale = world_height / world_width
+    # large_size = 60
+    # _, ax = plt.subplots(figsize=(large_size if world_scale <= 1 else large_size / world_scale, large_size if world_scale >= 1 else large_size * world_scale))
+    # img = mpimg.imread(thumbnail_file)
+    # ax.imshow(img, extent=(params.top_left_utm_x + params.margin_left_meters, params.bottom_right_utm_x - params.margin_right_meters,
+    #                        params.bottom_right_utm_y + params.margin_bottom_meters, params.top_left_utm_y - params.margin_top_meters))
+    # stones.plot(edgecolor="black", facecolor=(1, 1, 0, 0.2), ax=ax, linewidth=2)
+    # plt.axis("off")
+    # plt.tight_layout()
+    # plt.savefig(fig_file)
     return output_file
 
 def overwrite_or_create_file(file: Path, args: argparse.Namespace) -> bool:
