@@ -76,3 +76,10 @@
     -fx-background-color: #287BF9;
     -fx-text-fill: #FFFFFF;
 }
+
+.tooltip {
+    -fx-font-family: "System";
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+    -fx-font-style: normal;
+}

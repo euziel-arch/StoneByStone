@@ -35,6 +35,8 @@ Sub Class_Globals
 	Private EMPTY_GEO_MODE As GeoMode
 	Public pnlViewEdit As B4XView
 	Public pnlScaleZones As B4XView
+	Private lblInstructions As B4XView
+	
 End Sub
 
 Public Sub Initialize (Parent As B4XView)
@@ -52,6 +54,8 @@ Public Sub Initialize (Parent As B4XView)
 	CreateGeoMode(ZoomPolygonOverlay1.MODE_POINT, GM_COORDINATE, tglCoordinage)
 	CreateGeoMode(ZoomPolygonOverlay1.MODE_POLYGONS, GM_ZONES, tglZones)
 	pnlZones.Visible = False
+	lblInstructions.Visible = False
+	pnlScaleZones.As(Node).PickOnBounds = False
 End Sub
 
 Public Sub SetBitmapForScale
@@ -60,6 +64,7 @@ Public Sub SetBitmapForScale
 	txtScaleCM.Text = ""
 	lblScale.Text = ""
 	pnlToggles.Visible = True
+	lblInstructions.Visible = True
 	CurrentGeoMode = EMPTY_GEO_MODE
 	ScaleLineSet(0)
 	Dim image As SBSImage = mp.Image
@@ -104,6 +109,7 @@ End Sub
 Private Sub EnterGeoMode(NewMode As GeoMode)
 	If NewMode = CurrentGeoMode Then Return
 	pnlScaleZones.Visible = True
+	mp.ViewEditManager.LoadedShapeFileSuccess = False
 	pnlViewEdit.Visible = False
 	If Initialized(CurrentGeoMode) Then
 		TempPolygons.Put(CurrentGeoMode.Name, PolygonsToJson)
@@ -142,7 +148,7 @@ Private Sub JsonToPolygons(Polygons As List)
 			ZoomPolygonOverlay1.ClosePolygon 'raise the event
 		Else
 			For Each Pol As List In Polygons
-				ZoomPolygonOverlay1.Polygons.Add(ZoomPolygonOverlay1.ListToPolygon(Pol))
+				ZoomPolygonOverlay1.shapes.AddPolygon(ZoomPolygonOverlay1.ListToPolygon(Pol))
 			Next
 		End If
 	End If
@@ -150,8 +156,8 @@ End Sub
 
 Private Sub PolygonsToJson As List
 	Dim Polygons As List = B4XCollections.CreateList
-	For Each pol As POPolygon In ZoomPolygonOverlay1.Polygons
-		Polygons.Add(ZoomPolygonOverlay1.PolygonToList(pol))
+	For Each e As RTreeEntry In ZoomPolygonOverlay1.shapes.Tree.AllEntries
+		Polygons.Add(ZoomPolygonOverlay1.PolygonToList(e.Value))
 	Next
 	Return Polygons
 End Sub
@@ -173,6 +179,10 @@ End Sub
 Public Sub PointSet
 	TempPolygons.Put(GM_COORDINATE, PolygonsToJson)
 	CalcScale
+End Sub
+
+Public Sub TooManyPolygonsStateChanges
+	mp.ViewEditManager.lblTooMany.Visible = ZoomPolygonOverlay1.TooManyShapes
 End Sub
 
 Private Sub btnApprove_Click
@@ -200,7 +210,7 @@ Private Sub btnApproveZones_Click
 	TempPolygons.Put(GM_ZONES, PolygonsToJson)
 	mp.Image.StoredValues.Put("points", TempPolygons)
 	mp.Image.PersistStoredValues
-	mp.Image.Zones = B4XCollections.CreateList(ZoomPolygonOverlay1.Polygons)
+	mp.Image.Zones = ZoomPolygonOverlay1.GetShapes
 	mp.UpdateState
 	ZoomPolygonOverlay1.Mode = ZoomPolygonOverlay1.MODE_NONE
 	pnlZones.Visible = False
@@ -225,20 +235,6 @@ Private Sub CalcScale As Double
 End Sub
 
 
-
-Private Sub btnClear_Click
-	ZoomPolygonOverlay1.Clear
-End Sub
-
-Private Sub btnUndo_Click
-	If ZoomPolygonOverlay1.PolygonBeingDrawn Then
-		ZoomPolygonOverlay1.CancelCurrent
-	Else If ZoomPolygonOverlay1.Polygons.Size > 0 Then
-		ZoomPolygonOverlay1.Polygons.RemoveAt(ZoomPolygonOverlay1.Polygons.Size - 1)
-	End If
-	ZoomPolygonOverlay1.Refresh
-End Sub
-
 Private Sub btnCRS_Click
 	Dim TextColor As Int = 0xFF5B5B5B
 	crsSearch.Resize(600, 400)
@@ -260,9 +256,6 @@ Private Sub btnCRS_Click
 		CalcScale
 	End If
 End Sub
-
-
-
 
 Private Sub CreateGeoMode (ZoomMode As Int, Name As String, Button As B4XView) As GeoMode
 	Dim t1 As GeoMode

@@ -47,7 +47,7 @@ class TilesParams:
         with open(filepath, "r") as f:
             json_data = json.load(f)
             res = []
-            for m in json_data[0]:
+            for m in json_data:
                 del m["full_image_width"]
                 del m["full_image_height"]
                 res.append(TilesParams(**m))

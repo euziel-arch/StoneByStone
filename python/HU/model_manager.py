@@ -248,18 +248,18 @@ class ModelManager:
                 masks = (masks[score_mask, :, :] > params.mask_score_threshold).to(dtype=torch.uint8)
                 if params.remove_with_in_shapes:
                     masks = self.remove_large_small_masks_and_within_masks(masks, params.max_overlap, params.remove_large_stones_before_merge)
-                polygons, kept_ix, clrs = self._convert_masks_to_polygons(masks, tile, remove_objects_close_to_bounds=params.remove_objects_close_to_bounds,
+                polygons, kept_ix = self._convert_masks_to_polygons(masks, tile, remove_objects_close_to_bounds=params.remove_objects_close_to_bounds,
                                                                     epsilon_ratio= 0.01, oklab=params.oklab)
 
 
                 tile_name = tile.name.replace(".jpg", "")
                 total += len(polygons)
-                if params.oklab:
-                    clrs = np.array(clrs).reshape(-1, 3)
-                    clrs_dict = {"clr_l": clrs[:, 0], "clr_a": clrs[:, 1], "clr_b": clrs[:, 2]}
-                else:
-                    clrs_dict = {"colors": clrs}
-                frames.append(self.rotate_frame(gpd.GeoDataFrame(data={"geometry": polygons, "tile": tile_name} | clrs_dict, crs=config.tiles_params.crs), tile))
+                # if params.oklab:
+                #     clrs = np.array(clrs).reshape(-1, 3)
+                #     clrs_dict = {"clr_l": clrs[:, 0], "clr_a": clrs[:, 1], "clr_b": clrs[:, 2]}
+                # else:
+                #     clrs_dict = {"colors": clrs}
+                frames.append(self.rotate_frame(gpd.GeoDataFrame(data={"geometry": polygons, "tile": tile_name} , crs=config.tiles_params.crs), tile))
                 if params.keep_gt_data:
                     res.gt_data.append(tile)
                 if params.calc_metrics:
@@ -276,9 +276,8 @@ class ModelManager:
             s = len(res.polygons)
             res.polygons = self.remove_overlapping_shapes(res.polygons, params.max_overlap)
             print("removed because global overlapping:", (s - len(res.polygons)))
-        res.polygons[config.shape_id_column] = res.polygons.index
         # noinspection PyTypeChecker
-        res.polygons = self._add_meta_to_polygons(res.polygons)
+        res.polygons = self.add_meta_to_polygons(res.polygons)
         config.logger.info(f"{len(res.polygons)} {params.shape_name()}s were detected")
         if params.calc_metrics:
             res.metrics = ModelMetrics.combine(metrics)
@@ -426,38 +425,7 @@ class ModelManager:
                 ix_to_keep.append(ix)
         return polygons[polygons.index.isin(ix_to_keep)]
 
-    @classmethod
-    def find_walls_stones(cls, stones: GeoDataFrame, walls: GeoDataFrame, site_stats: SiteStats) -> GeoDataFrame:
-        stone_centroids = stones.copy()
-        stone_centroids.geometry = stone_centroids.geometry.centroid
-        walls["wall_area"] = walls.geometry.area
-        stones_inside_walls = stone_centroids.sjoin(walls, how="inner", predicate="within")
-        stones_inside_walls.rename(columns={
-            "shape_id_left": "stone_id",
-            "shape_id_right": "wall_id"
-        }, inplace=True)
-        stones_inside_walls.drop(columns=["index_right"], inplace=True)
-        unique_stones = stones_inside_walls[~stones_inside_walls.index.duplicated(keep="first")]
-        site_stats.detected_stones = len(stones)
-        site_stats.detected_walls_stones = len(unique_stones)
-        site_stats.total_wall_stone_area = unique_stones["area"].sum()
-        site_stats.mean_wall_stone_area = site_stats.total_wall_stone_area / site_stats.detected_walls_stones
-        stones_inside_walls.geometry = stones.geometry.buffer(0)
-        stones_inside_walls = stones_inside_walls.dissolve(by="wall_id",
-                                                           aggfunc={
-                                                               "area": ["sum", "mean"],
-                                                               "mrr_fill": ["mean"],
-                                                               "wall_area": "first"}
-                                                           )
-        stones_inside_walls.columns = [str(s) for s in stones_inside_walls.columns]
-        stones_inside_walls.rename(columns={
-            "('area', 'sum')": "st_ar_sum",
-            "('area', 'mean')": "st_ar_mean",
-            "('mrr_fill', 'mean')": "mrr_mean",
-            "('wall_area', 'first')": "wall_area",
-        }, inplace=True)
-        config.logger.info(f"{len(stones_inside_walls)} walls stones.")
-        return stones_inside_walls
+
 
     def _box_length(self, box: Polygon) -> float:
         coords = list(box.exterior.coords)
@@ -465,8 +433,8 @@ class ModelManager:
         l2 = math.sqrt((coords[1][0] - coords[2][0]) ** 2 + (coords[2][1] - coords[1][1]) ** 2)
         return max(l1, l2)
 
-
-    def _add_meta_to_polygons(self, data: GeoDataFrame) -> GeoDataFrame:
+    @classmethod
+    def add_meta_to_polygons(cls, data: GeoDataFrame) -> GeoDataFrame:
         mrr = data.minimum_rotated_rectangle()
         convex = data.convex_hull
         data["mrr_fill"] = data.geometry.area / mrr.geometry.area
@@ -503,23 +471,23 @@ class ModelManager:
         return lms @ M2.T
 
     def _convert_masks_to_polygons(self, mask_tensor:Tensor,
-                                   tile:TileData, remove_objects_close_to_bounds:bool, epsilon_ratio=0.01, oklab:bool=True) -> Tuple[List[Polygon], List[int], List[int]]:
+                                   tile:TileData, remove_objects_close_to_bounds:bool, epsilon_ratio=0.01, oklab:bool=True) -> Tuple[List[Polygon], List[int]]:
         polygons = []
-        clrs = []
+        #clrs = []
         mean_clr = 0
-        if oklab:
-            clr_flat = self.rgb_to_oklab(tile.img.permute(1, 2, 0)).reshape(-1, 3)
-        else:
-            weights = torch.tensor([0.299, 0.587, 0.114], device=mask_tensor.device).view(3, 1, 1)
-            gray = (tile.img * weights).sum(0)
-            clr_flat = gray.view(-1)
-        if mask_tensor.shape[0] > 0:
-            masks_flat = mask_tensor.view(mask_tensor.shape[0], -1).float()
-            counts = masks_flat.sum(1)
-            if oklab:
-                mean_clr = (masks_flat @ clr_flat) / counts[:, None]
-            else:
-                mean_clr = (masks_flat @ clr_flat) / counts
+        # if oklab:
+        #     clr_flat = self.rgb_to_oklab(tile.img.permute(1, 2, 0)).reshape(-1, 3)
+        # else:
+        #     weights = torch.tensor([0.299, 0.587, 0.114], device=mask_tensor.device).view(3, 1, 1)
+        #     gray = (tile.img * weights).sum(0)
+        #     clr_flat = gray.view(-1)
+        # if mask_tensor.shape[0] > 0:
+        #     masks_flat = mask_tensor.view(mask_tensor.shape[0], -1).float()
+        #     counts = masks_flat.sum(1)
+        #     if oklab:
+        #         mean_clr = (masks_flat @ clr_flat) / counts[:, None]
+        #     else:
+        #         mean_clr = (masks_flat @ clr_flat) / counts
         ix_to_keep = []
         masks = mask_tensor.detach().cpu().numpy()
         for ix, mask in enumerate(masks):
@@ -542,13 +510,13 @@ class ModelManager:
             try:
                 polygons.append(poly)
                 ix_to_keep.append(ix)
-                if oklab:
-                    clrs.append(mean_clr[ix].cpu())
-                else:
-                    clrs.append(int(mean_clr[ix] * 255))
+                # if oklab:
+                #     clrs.append(mean_clr[ix].cpu())
+                # else:
+                #     clrs.append(int(mean_clr[ix] * 255))
             except Exception as e:
                 print("error: " + str(e) + "\n" + str(vertices))
-        return polygons, ix_to_keep, clrs
+        return polygons, ix_to_keep
 
 
     def train(self, train_loader:Iterable[Iterable[TileData]], test_loader:Iterable[Iterable[TileData]], train_params:TrainParams) \

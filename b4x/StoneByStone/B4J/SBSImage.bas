@@ -62,8 +62,8 @@ Private Sub CalcHash  As String
 	Dim s As String = FilePath & ImageTime & FileSize
 	Dim hsh As Int = s.As(JavaObject).RunMethod("hashCode")
 	Dim bc As ByteConverter
-	s = mp.SubString(File.GetName(FilePath), 0, 4) & "_" & bc.HexFromBytes(bc.IntsToBytes(Array As Int(hsh))).SubString2(0, 4).ToLowerCase & "_" & _
-		mp.SubString(B4XFileUtils.NameWithoutExtension(FilePath), -2)
+	s = B4XStrUtils.SubString(File.GetName(FilePath), 0, 4) & "_" & bc.HexFromBytes(bc.IntsToBytes(Array As Int(hsh))).SubString2(0, 4).ToLowerCase & "_" & _
+		B4XStrUtils.SubString(B4XFileUtils.NameWithoutExtension(FilePath), -2)
 	Return s
 End Sub
 
@@ -85,7 +85,7 @@ End Sub
 Public Sub PreviousDetectionValid As Boolean
 	If Valid = False Then Return False
 	Dim m As Map = PreviousDetectionMeta
-	Return Initialized(m) And File.Exists(m.Get("shape_file"), "") And File.Exists(m.Get("tiles_folder"), "")
+	Return Initialized(m) And File.Exists(m.Get("shape_file"), "") And File.Exists(m.Get("tiles_folder"), "tile.json")
 End Sub
 
 Public Sub PreviousDetectionMeta As Map

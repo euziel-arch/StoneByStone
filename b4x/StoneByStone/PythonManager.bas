@@ -17,6 +17,7 @@ Sub Class_Globals
 	Public CRSData As ListOfArrays
 	Public ClosingProgram As Boolean
 	Public RunningTask As Boolean
+	Type InferParams (img As SBSImage, Score As Double, MinSize As List, MaxSize As List, TileFolder As List, OutputFiles As List, shp As Boolean, min_mrr As Double, min_convex As Double)
 End Sub
 
 'Initializes the object. You can add parameters to this method if needed.
@@ -92,8 +93,13 @@ Private Sub AfterPythonConnected
 	Py.ImportModule("rasterio")
 	Py.ImportModule("pyproj.database")
 	Py.ImportModule("geopandas")
+	Py.ImportModule("shapely")
+	Py.ImportModule("numpy")
+	Py.ImportModule("pathlib")
+	
 	pyvips.Run("cache_set_max").Arg(0)
 	mp.HideProgress
+	RunningTask = False
 	PythonReady = True
 	AddDataFrameConverter
 	mp.UpdateState
@@ -149,32 +155,36 @@ Public Sub SplitTile(img As SBSImage, DetectionScales As List) As ResumableSub
 	Next
 	Wait For (RunTask(args, False)) Complete (Result As PyWrapper)
 	If Result.IsSuccess = False Then ThrowException(Result.ErrorMessage)
-	mp.MyLog("Tiles created: " & TilesFolder)
+	mp.MyLog("Tiles created: " & B4XFileUtils.Name(TilesFolder))
 	Return Result
 End Sub
 
-Public Sub Infer(img As SBSImage, Score As Double, MinSize As List, MaxSize As List, TileFolder As List, OutputFiles As List) As ResumableSub
+Public Sub Infer(Params As InferParams) As ResumableSub
 	Dim args As List = B4XCollections.CreateList
 	args.Add("infer")
 	args.Add("-input")
-	args.AddAll(TileFolder)
-	args.AddAll(Array("-model_json", img.Model.JsonFile))
-	args.AddAll(Array("-crs", img.CRS))
+	args.AddAll(Params.TileFolder)
+	args.AddAll(Array("-model_json", Params.img.Model.JsonFile))
+	args.AddAll(Array("-crs", Params.img.CRS))
 	args.Add("-stone_min_sizes")
-	args.AddAll(MinSize)
+	args.AddAll(Params.MinSize)
 	args.Add("-stone_max_sizes")
-	args.AddAll(MaxSize)
-	If img.Zones.Size > 0 Then
+	args.AddAll(Params.MaxSize)
+	If Params.img.Zones.Size > 0 Then
 		args.Add("-zones_file")
 		args.Add("zones.geojson")
 	End If
 	args.Add("-output")
-	args.AddAll(OutputFiles)
-	args.Add(IIf(File.Exists(img.ScaledImagePath, ""), img.ScaledImagePath, img.FilePath))
+	args.AddAll(Params.OutputFiles)
 	args.Add("-batch")
 	args.Add("2")
 	args.Add("-stone_score_threshold")
-	args.Add(Score)
+	args.Add(Params.Score)
+	args.Add("-min_mrr")
+	args.Add(Params.min_mrr)
+	args.Add("-min_convex")
+	args.Add(Params.min_convex)
+	If Params.shp Then args.Add("-shp")
 	Wait For (RunTask(args, False)) Complete (Result As PyWrapper)
 	If Result.IsSuccess = False Then ThrowException(Result.ErrorMessage)
 	Return Result
@@ -191,6 +201,7 @@ Public Sub RunTask (Args As List, ShowIndeterminate As Boolean) As ResumableSub
 	End If
 	If RunningTask Then LogError("Task is already running!")
 	RunningTask = True
+	mp.UpdateState
 	Try
 		Wait For (sbs.RunAwait("process_args_from_b4j", Array(Args, Py.Bridge))) Complete (Result As PyWrapper)
 		If Result.IsSuccess = False Then
@@ -202,6 +213,7 @@ Public Sub RunTask (Args As List, ShowIndeterminate As Boolean) As ResumableSub
 	End Try
 	RunningTask = False
 	mp.HideProgress
+	mp.UpdateState
 	Return Result
 End Sub
 
@@ -222,6 +234,7 @@ Public Sub LoadAndScaleImage (img As SBSImage) As ResumableSub
 	If img.ImageWidth.As(Long) * img.ImageHeight > 4000 * 4000 Then
 		Dim ScaledPath As String = img.ScaledImagePath
 		If File.Exists(ScaledPath, "") = False Then
+			mp.MyLog("Creating scaled down image.")
 			Dim i As PyWrapper = image.Run("thumbnail_image").Arg(4000).ArgNamed("height", 4000) _
 				.ArgNamed("size", "down")
 			i.Run("write_to_file").Arg(ScaledPath)
@@ -231,6 +244,7 @@ Public Sub LoadAndScaleImage (img As SBSImage) As ResumableSub
 		End If
 		If Success Then
 			img.ScaledImage = xui.LoadBitmap(ScaledPath, "")
+			mp.MyLog("Scaled down image: " & B4XFileUtils.Name(ScaledPath))
 		Else
 			mp.MyLog("Error scaling image: " & Py.PyLastException)
 		End If
@@ -284,16 +298,46 @@ End Sub
 
 Public Sub LoadShapeFile (path As Object, top As Double, left As Double, scale As Double) As PyWrapper
 	Dim Code As String = $"
-import random
 def LoadShapeFile (path, top, left, scale):
 	shapes = geopandas.read_file(path)
-	res = shapes.geometry.apply(
-	lambda polygon: [v for x, y in polygon.exterior.coords[:-1] for v in ((x - left) / scale , (top - y) / scale)]).tolist()
-	random.shuffle(res)
-	return res
-
+	rings = shapely.get_exterior_ring(shapes.geometry)
+	coords, indices = shapely.get_coordinates(rings, return_index=True)
+	counts = shapely.get_num_coordinates(rings) - 1
+	mask = numpy.ones(len(coords), dtype=bool)
+	mask[numpy.cumsum(counts + 1) - 1] = False
+	coords = coords[mask]
+	coords[:, 0] = (coords[:, 0] - left) / scale
+	coords[:, 1] = (top - coords[:, 1]) / scale
+	counts_bytes = numpy.asarray(counts, dtype='<i4').tobytes()
+	coords_bytes = numpy.asarray(coords, dtype='<f8').tobytes()
+	return (counts_bytes, coords_bytes)
 "$
 	Return Py.RunCode("LoadShapeFile", Array(path, top, left, scale), Code)
+End Sub
+
+Public Sub SaveShapeFile(path As Object, top As Double, left As Double, _
+		scale As Double, Counts() As Byte, Coords() As Byte, CRS As String, ModelLabel As String) As PyWrapper
+	
+	Dim Code As String = $"
+import HU.model_manager
+def SaveShapeFile(path, top, left, scale, counts_bytes, coords_bytes, crs, model_label):
+	counts = numpy.frombuffer(counts_bytes, dtype='<i4')
+	coords = numpy.frombuffer(coords_bytes, dtype='<f8').reshape(-1, 2).copy()
+	coords[:, 0] = coords[:, 0] * scale + left
+	coords[:, 1] = top - coords[:, 1] * scale
+	polygons = shapely.polygons(
+		shapely.linearrings(
+		coords,
+		indices=numpy.repeat(numpy.arange(len(counts)), counts))
+	)
+	shapes = geopandas.GeoDataFrame(geometry=polygons, crs=crs)
+	shapes = HU.model_manager.ModelManager.add_meta_to_polygons(shapes)
+	if path.endswith(".shp"):
+		shapes.to_file(path)
+	else:
+		shapes.to_file(path, driver="GPKG", layer=f"{pathlib.Path(path).stem}_{model_label}")
+"$
+	Return Py.RunCode("SaveShapeFile", Array(path, top, left, scale, Counts, Coords, CRS, ModelLabel), Code)
 End Sub
 
 Private Sub FillCRS As ResumableSub

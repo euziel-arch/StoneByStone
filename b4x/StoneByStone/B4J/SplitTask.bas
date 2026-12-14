@@ -71,28 +71,31 @@ End Sub
 Public Sub UpdateState
 	btnSplit.Enabled = mp.PythonManager.PythonReady And _
 		Initialized(SelectedModel) And IsNumber(txtScale1.Text) And txtScale1.Text > 0 _
-		And (txtScale2.Text = "" Or IsNumber(txtScale2.Text))
+		And (txtScale2.Text = "" Or IsNumber(txtScale2.Text)) And Not(mp.PythonManager.RunningTask)
 	If btnSplit.Enabled Then
-		Dim Warning As String = ""
+		Dim Warning As List = B4XCollections.CreateList
 		For Each s As String In Array(txtScale1.Text, txtScale2.Text)
 			If IsNumber(s) = False Then Continue
 			Dim scale As Double = s
 			If scale <= 0 Then Continue
 			Dim ratio As Double = scale / SelectedModel.Scale
-			If ratio < 0.5 Or ratio > 2 Then  Warning = Warning & "Detection scale is significantly different than model scale." & CRLF
+			If ratio < 0.5 Or ratio > 2 Then Warning.Add("Detection scale is significantly different than model scale.")
 			ratio = scale / image.ScaleCM
-			If ratio < 0.3 Or ratio > 3 Then Warning = Warning & "Detection scale is significantly different than image scale." & CRLF
+		If ratio < 0.3 Or ratio > 3 Then Warning.Add("Detection scale is significantly different than image scale.")
 			Dim NumberOfTiles As Int = image.ImageWidth * image.ImageHeight * image.ScaleCM * image.ScaleCM / _
 				scale / scale / SelectedModel.TileStride / SelectedModel.TileStride
 			For Each w As Int In Array(50000, 20000, 5000)
 				If NumberOfTiles > w Then
-					Warning = Warning & $"More than $1.0{w} tiles will be created (ignoring marked zones)."$ & CRLF
+					Warning.Add($"More than $1.0{w} tiles will be created (ignoring marked zones)."$)
 					Exit
 				End If
 			Next
 		Next
-		If Warning <> "" Then Warning = "Warnings:" & CRLF & Warning
-		lblWarning.Text = Warning
+		If txtScale1.Text = txtScale2.Text Then
+			Warning.Add($"Duplicate scales set. Remove Scale 2."$)
+		End If
+		If Warning.Size > 0 Then Warning.InsertAt(0, "Warnings:")
+		lblWarning.Text = B4XStrUtils.Join(Warning, CRLF)
 	End If
 End Sub
 
@@ -108,7 +111,7 @@ Private Sub Split
 		If File.Exists(folder, "zones.geojson") Then
 			If ZonesJson = File.ReadString(folder, "zones.geojson") Then
 				If File.Exists(folder, "tiles_complete") Then
-					mp.MyLog(folder & ": Tiles already split. Skipping.")
+					mp.MyLog(B4XFileUtils.Name(folder) & ": Tiles already split. Skipping.")
 					Continue
 				End If
 			End If
@@ -132,13 +135,13 @@ End Sub
 Private Sub CalcPyramidScales (TargetScale As Double, FullWidth As Long, FullHeight As Long) As List
 	Dim scales As List = B4XCollections.CreateList
 	scales.Add(TargetScale)
-	Dim ScaledSize As Long = (2500).as(Long) * 2500 * 16
+	Dim ScaledSize As Long = (2500).as(Long) * 2500
 	Do While ScaledSize < FullHeight * FullWidth
 		ScaledSize = ScaledSize * 16
 		TargetScale = TargetScale * 4
 		scales.Add(TargetScale)
 	Loop
-	Log("Pyramid scaled: " & scales)
+	Log("Pyramid scales: " & scales)
 	Return scales
 End Sub
 

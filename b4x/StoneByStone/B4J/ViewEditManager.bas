@@ -9,8 +9,14 @@ Sub Class_Globals
 	Private zm As ZoomManager
 	Private Parent As B4XView
 	Private ZoomPolygon As ZoomPolygonOverlay
-	Private tglView As B4XView
-	Private tglEdit As B4XView
+	
+	Private btnReload As B4XView
+	Private btnSave As B4XView
+	Private xui As XUI
+	Public lblTooMany As B4XView
+	Private TilesMeta As Map
+	Private btnShowGround As B4XView
+	Public LoadedShapeFileSuccess As Boolean
 End Sub
 
 Public Sub Initialize
@@ -24,37 +30,92 @@ Public Sub Initialize
 End Sub
 
 Public Sub ViewDetection (TilesFolder As String, ShapeFile As String)
-	tglView.Enabled = False
-	tglView.Checked = True
-	tglEdit.Checked = False
-	tglEdit.Enabled = True
-	zm.pnlViewEdit.Visible = True
-	zm.pnlScaleZones.Visible = False
-	
+	LoadedShapeFileSuccess = False
+	UpdateState
 	ZoomPolygon.SetBitmap(TilesFolder, mp.Image.ScaledImage)
-	ZoomPolygon.Mode = ZoomPolygon.MODE_NONE
+	ZoomPolygon.Mode = ZoomPolygon.MODE_POLYGONS
 	mp.ShowIndeterminateProgress
-	Dim res As PyWrapper = mp.PythonManager.LoadShapeFile(ShapeFile, mp.Image.TopCoordinate, mp.Image.LeftCoordinate , mp.Image.PreviewScaleMeters)
+	TilesMeta = File.ReadString(TilesFolder, "tile.json").As(JSON).ToList.Get(0)
+	Dim ZoomScale As Double = TilesMeta.Get("target_scale")
+	Dim res As PyWrapper = mp.PythonManager.LoadShapeFile(ShapeFile, TilesMeta.Get("top_left_utm_y"), TilesMeta.Get("top_left_utm_x") , ZoomScale)
 	Wait For (res.Fetch) Complete (res As PyWrapper)
 	mp.HideProgress
 	If res.IsSuccess = False Then
 		mp.MyLog("Error loading shape file: " & ShapeFile)
 		Return
 	End If
-	Dim Polygons As List = res.Value
-	For Each polygon As List In Polygons
-		Dim pol As POPolygon = ZoomPolygon.CreatePOPolygon
-		For i = 0 To polygon.Size - 1 Step 2
-			Dim point As POPoint = ZoomPolygon.CreatePOPoint(polygon.Get(i), polygon.Get(i + 1))
-			pol.Points.Add(point)
-		Next
-		ZoomPolygon.Polygons.Add(ZoomPolygon.CalcPolygon(pol))
-		If ZoomPolygon.Polygons.Size >= 50000 Then
-			mp.MyLog("Stopped loading after 50,000 shapes.")
-			Exit
-		End If
-	Next
+	Dim o() As Object = res.Value
+	Dim Entries As List = DecodePolygons(o(0), o(1))
+	ZoomPolygon.shapes.Load(Entries)
+	mp.MyLog($"Loaded shape file with $1.0{Entries.Size} objects."$)
 	ZoomPolygon.Refresh
+	LoadedShapeFileSuccess = True
+	UpdateState
+End Sub
+
+Public Sub UpdateState
+	btnSave.Enabled = LoadedShapeFileSuccess And Not(mp.PythonManager.RunningTask)
+	btnReload.Enabled = btnSave.Enabled
+	zm.pnlScaleZones.Visible = LoadedShapeFileSuccess
+End Sub
+
+Private Sub Save
+	Dim o() As Object = EncodePolygons(ZoomPolygon.shapes.Tree.AllEntries)
+	mp.ShowIndeterminateProgress
+	Dim ShapeFile As String = mp.Image.PreviousDetectionMeta.Get("shape_file")
+	Dim res As PyWrapper = mp.PythonManager.SaveShapeFile(ShapeFile, TilesMeta.Get("top_left_utm_y"), TilesMeta.Get("top_left_utm_x"), _
+		TilesMeta.Get("target_scale"), _
+		o(0), o(1), mp.Image.CRS, mp.Image.PreviousDetectionMeta.Get("model"))
+	Wait For (res.Fetch) Complete (res As PyWrapper)
+	mp.HideProgress
+	If res.IsSuccess = False Then
+		mp.MyLog("Error saving shape file: " & B4XFileUtils.Name(ShapeFile))
+		Return
+	End If
+	mp.MyLog("Shape file saved: " & B4XFileUtils.Name(ShapeFile))
+End Sub
+
+
+Private Sub DecodePolygons(Counts() As Byte, Coords() As Byte) As List
+	Dim rCounts As RandomAccessFile
+	rCounts.Initialize3(Counts, True)
+	Dim rCoords As RandomAccessFile
+	rCoords.Initialize3(Coords, True)
+	Dim res As List = B4XCollections.CreateList
+	Do While rCounts.CurrentPosition < Counts.Length
+		Dim cnt As Int = rCounts.ReadInt(rCounts.CurrentPosition)
+		Dim pol As POPolygon = ZoomPolygon.CreatePOPolygon
+		For i = 0 To cnt - 1
+			Dim x As Double = rCoords.ReadDouble(rCoords.CurrentPosition)
+			Dim y As Double = rCoords.ReadDouble(rCoords.CurrentPosition)
+			pol.Points.Add(ZoomPolygon.CreatePOPoint(x, y))
+		Next
+		res.Add(ZoomPolygon.shapes.PolygonToEntry(ZoomPolygon.CalcPolygon(pol)))
+	Loop
+	Return res
+End Sub
+
+Private Sub EncodePolygons(Polygons As List) As Object()
+	Dim Counts(Polygons.Size * 4) As Byte
+	Dim TotalPoints As Int
+	For Each e As RTreeEntry In Polygons
+		TotalPoints = TotalPoints + e.Value.As(POPolygon).Points.Size
+	Next
+	Dim Coords(TotalPoints * 2 * 8) As Byte
+	Dim rCounts As RandomAccessFile
+	rCounts.Initialize3(Counts, True)
+	Dim rCoords As RandomAccessFile
+	rCoords.Initialize3(Coords, True)
+	For Each e As RTreeEntry In Polygons
+		Dim pol As POPolygon = e.Value
+		rCounts.WriteInt(pol.Points.Size, rCounts.CurrentPosition)
+		For Each p As POPoint In pol.Points
+			rCoords.WriteDouble(p.X, rCoords.CurrentPosition)
+			rCoords.WriteDouble(p.Y, rCoords.CurrentPosition)
+		Next
+	Next
+	
+	Return Array(Counts, Coords)
 End Sub
 
 Private Sub tglMode_SelectedChange(Selected As Boolean)
@@ -62,3 +123,21 @@ Private Sub tglMode_SelectedChange(Selected As Boolean)
 	btn.Enabled = Not(Selected)
 End Sub
 
+Private Sub btnSave_Click
+	Save
+End Sub
+
+
+Private Sub btnReload_Click
+	Wait For (mp.Dialog.Show("Changes will be discarded. Continue?", "Yes", "No", "Cancel")) Complete (Result As Int)
+	If Result = xui.DialogResponse_Positive Then
+		mp.ShowDetection
+	End If
+End Sub
+
+Private Sub btnShowGround_Click
+	ZoomPolygon.OnlyOverlay = Not(ZoomPolygon.OnlyOverlay)
+	btnShowGround.Text = IIf(ZoomPolygon.OnlyOverlay, Chr(0xF070), Chr(0xF06E))
+	ZoomPolygon.TilesPanel.Visible = Not(ZoomPolygon.OnlyOverlay)
+	ZoomPolygon.SetImageViewLayout
+End Sub

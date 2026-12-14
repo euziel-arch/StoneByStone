@@ -49,7 +49,7 @@ Public Sub Class_Globals
 	
 	Private pnlContent As B4XView
 	Private btnReload As B4XView
-	Public Const CONTENT_EMPTY = 0, CONTENT_SPLIT = 1, CONTENT_INFER = 2 As Int
+	Public Const CONTENT_EMPTY = 0, CONTENT_SPLIT = 1, CONTENT_INFER = 2, CONTENT_PREVIOUS_DETECTION = 3 As Int
 	Public ContentMode As Int = CONTENT_EMPTY
 	Public SplitTask As SplitTask
 	Public InferTask As InferTask
@@ -89,6 +89,7 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	Dialog.ButtonsColor = xui.Color_White
 	Dialog.BorderColor = xui.Color_Gray
 	Dialog.ButtonsTextColor = 0xFF007DC3
+	Dialog.BodyTextColor = 0xFF606060
 	PythonManager.Start
 	MenuItems.Initialize
 	CollectMenuItems(MenuBar1.Menus)
@@ -129,12 +130,12 @@ Public Sub UpdateState
 	If btnBrowseImage.Enabled = False And PythonManager.PythonReady And txtImageFile.Text = "" Then
 		MyLog("Select image file.")
 	End If
-	btnBrowseImage.Enabled = PythonManager.PythonReady
-	btnReload.Enabled = PythonManager.PythonReady And Image.Valid
+	btnBrowseImage.Enabled = PythonManager.PythonReady And Not(PythonManager.RunningTask)
+	btnReload.Enabled = PythonManager.PythonReady And Image.Valid And Not(PythonManager.RunningTask)
 	txtImageFileDD.Enabled = btnBrowseImage.Enabled
-	MenuItems.Get("geotiff").As(MenuItem).Enabled = Image.ManualSetCRS And PythonManager.PythonReady
+	MenuItems.Get("geotiff").As(MenuItem).Enabled = Image.ManualSetCRS And PythonManager.PythonReady And Not(PythonManager.RunningTask)
 	MenuItems.Get("working_folder").As(MenuItem).Enabled = Image.Valid
-	MenuItems.Get("previous_detection").As(MenuItem).Enabled = Image.PreviousDetectionValid 
+	MenuItems.Get("previous_detection").As(MenuItem).Enabled = Image.PreviousDetectionValid And Not(PythonManager.RunningTask)
 	If ContentMode = CONTENT_EMPTY And Initialized(Image.Zones) Then
 		ShowSplitTask
 	Else if ContentMode = CONTENT_SPLIT Then
@@ -146,15 +147,21 @@ Public Sub UpdateState
 		End If
 	Else If ContentMode = CONTENT_INFER Then
 		If Image.DetectionScale1 <= 0 Then
-			pnlContent.RemoveAllViews
-			ContentMode = CONTENT_EMPTY
+			SetContentEmpty
 		Else
 			InferTask.UpdateState
+			ViewEditManager.UpdateState
 		End If
+	Else If ContentMode = CONTENT_PREVIOUS_DETECTION Then
+		ViewEditManager.UpdateState
 	End If
 	RecentFiles.SetEnabled(btnBrowseImage.Enabled)
 End Sub
 
+Private Sub SetContentEmpty
+	pnlContent.RemoveAllViews
+	ContentMode = CONTENT_EMPTY
+End Sub
 
 Private Sub B4XPage_Background
 	If Initialized(PythonManager.Py) Then 
@@ -176,6 +183,8 @@ Private Sub MenuBar1_Action
 			Dim fx As JFX
 			fx.ShowExternalDocument(File.GetUri(Image.WorkingFolder, ""))
 		Case "previous_detection"
+			SetContentEmpty
+			ContentMode = CONTENT_PREVIOUS_DETECTION
 			ShowDetection
 	End Select
 End Sub
@@ -338,24 +347,6 @@ Private Sub CollectMenuItems(Items As List)
 			CollectMenuItems(mn.MenuItems)
 		End If
 	Next
-End Sub
-
-'Returns the substring from StartIndex up to, but excluding, EndIndex.
-'Negative indices count back from the end. Omit EndIndex or pass 0 to include the rest of the string.
-'Indices are clamped to the string bounds.
-Public Sub SubString(s As String, StartIndex As Int, EndIndex As Int = 0) As String
-	If StartIndex < 0 Then
-		StartIndex = Max(0, s.Length + StartIndex)
-	Else
-		StartIndex = Min(s.Length, StartIndex)
-	End If
-	If EndIndex <= 0 Then
-		EndIndex = Max(0, s.Length + EndIndex)
-	Else
-		EndIndex = Min(s.Length, EndIndex)
-	End If
-	If EndIndex <= StartIndex Then Return ""
-	Return s.SubString2(StartIndex, EndIndex)
 End Sub
 
 'Parameters: SelectedIndex as Int, 2 or more RadioButtons or ToggleButtons

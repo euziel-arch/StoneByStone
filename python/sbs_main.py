@@ -2,33 +2,25 @@ import argparse
 import asyncio
 import json
 import traceback
-from datetime import datetime
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Optional
 
 import geopandas
 import pandas as pd
-import shapely
 from PIL import Image
 from geopandas import GeoDataFrame
-from matplotlib import pyplot as plt
 from torch.utils.data import DataLoader
 from torchvision.transforms.v2 import Compose
 from tqdm import tqdm
 
-from HU import config, tiles_splitter, images_set, plotter
+from HU import config, tiles_splitter, plotter
 from HU.dataset import HUDataset
-import matplotlib.image as mpimg
-from HU.model_manager import InferenceParams, ModelManager, TrainParams, InferenceResults, \
-    SiteStats
+from HU.model_manager import InferenceParams, ModelManager, TrainParams, InferenceResults
 import geopandas as gpd
 import torchvision.transforms.v2 as transforms
 from HU.config import config, TilesParams, ModelType
 from shapely.strtree import STRtree
 import numpy as np
-from pyproj import CRS, Transformer
-from pyproj.aoi import AreaOfInterest
-from pyproj.database import query_utm_crs_info
 
 from HU.raster_creator import RasterCreator
 
@@ -150,14 +142,14 @@ def rescale_annotated_tiles(args: argparse.Namespace):
                 p[1] *= scale
         json.dump(data, open(Path(args.output_folder, json_file.name), "w"))
 
-def cl_infer(args: argparse.Namespace) -> Path:
-
+def cl_infer(args: argparse.Namespace) -> dict:
     output_file: Path = args.output[0]
-    fig_file: Path = args.output[1]
     polygons = []
     params: Optional[TilesParams] = None
+    scale_reports = []
     for tiles_folder, stone_min_size, stone_max_size in zip(args.input, args.stone_min_sizes, args.stone_max_sizes):
         config.tiles_params = TilesParams.from_file(Path(tiles_folder, "tile.json"))[0]
+
         params = config.tiles_params
         config.set_min_max_shape_area_cm2(stone_min_size, stone_max_size)
         model_type = args.model
@@ -172,6 +164,7 @@ def cl_infer(args: argparse.Namespace) -> Path:
         print("removed stones because of low convex:", low_convex.sum())
         p = p.loc[~low_convex]
         polygons.append(p)
+        scale_reports.append({"scale": config.tiles_params.target_scale, "detected": len(res.polygons), "low_mrr": int(low_mrr.sum()), "low_convex": int(low_convex.sum())})
 
     for i in range(len(polygons) - 1):
         for j in range(i + 1, len(polygons)):
@@ -195,8 +188,10 @@ def cl_infer(args: argparse.Namespace) -> Path:
         mask = merged.centroid.intersects(zones.union_all())
         print("removing out of boundaries stones:", (~mask).sum())
         merged = merged[mask]
-
-    merged.to_file(str(output_file), driver="GPKG", layer=f"{output_file.stem}_{args.model.label}")
+    if args.shp:
+        merged.to_file(output_file)
+    else:
+        merged.to_file(output_file, driver="GPKG", layer=f"{output_file.stem}_{args.model.label}")
     # stones: GeoDataFrame = gpd.read_file(output_file)
     # world_width = params.bottom_right_utm_x - params.top_left_utm_x - params.margin_right_meters - params.margin_left_meters
     # world_height = params.top_left_utm_y - params.bottom_right_utm_y - params.margin_bottom_meters - params.margin_top_meters
@@ -210,7 +205,7 @@ def cl_infer(args: argparse.Namespace) -> Path:
     # plt.axis("off")
     # plt.tight_layout()
     # plt.savefig(fig_file)
-    return output_file
+    return {"infer": scale_reports}
 
 def overwrite_or_create_file(file: Path, args: argparse.Namespace) -> bool:
     if file.exists():
@@ -325,14 +320,15 @@ def cl_merge_shapes(args: argparse.Namespace, shape_files: list[Path]):
 
 
 
-def run_actions(args: argparse.Namespace):
+def run_actions(args: argparse.Namespace) -> dict:
+    res = {}
     for action in args.action:
         if action == "create_tiles":
             cl_create_tiles(args)
         elif action == "evaluate" or action == "train":
             cl_train_evaluate(args, action)
         elif action == "infer":
-            cl_infer(args)
+            res = cl_infer(args)
         elif action == "generate_annotations":
             cl_generate_annotations(args)
         elif action == "img_to_tif":
@@ -342,8 +338,9 @@ def run_actions(args: argparse.Namespace):
             rescale_annotated_tiles(args)
         elif action == "create_raster":
             cl_create_raster(args)
+    return res
 
-def process_args(args: argparse.Namespace):
+def process_args(args: argparse.Namespace) -> dict:
     args.f = True
     print(args)
     if args.model_json is not None:
@@ -360,7 +357,7 @@ def process_args(args: argparse.Namespace):
             args.stone_score_threshold = args.model.default_score
     if args.force_cpu:
         config.device = "cpu"
-    run_actions(args)
+    return run_actions(args)
 
 class BridgeArgumentParser(argparse.ArgumentParser):
     def error(self, message):
@@ -392,6 +389,7 @@ async def process_args_from_b4j(args:list, b4j_bridge):
                     "postfix": data["postfix"],
                 })
         await task
+        return task.result()
     except Exception as e:
         traceback.print_exc()
         raise

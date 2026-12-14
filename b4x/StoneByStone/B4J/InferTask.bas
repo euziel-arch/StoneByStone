@@ -20,6 +20,12 @@ Sub Class_Globals
 	Private RelevantTextFields As List
 	Private txtName As B4XFloatTextField
 	Private xui As XUI
+	Private barMrr As B4XSeekBar
+	Private lblMrr As B4XView
+	Private barConvex As B4XSeekBar
+	Private lblConvex As B4XView
+	
+	Private switchGPKG As B4XSwitch
 End Sub
 
 Public Sub Initialize
@@ -50,30 +56,46 @@ Public Sub Enter (BasePanel As B4XView)
 	If txtMinSize1.Text = "" Then txtMinSize1.Text = image.Model.MinStoneSize
 	If txtMaxSize1.Text = "" Then txtMaxSize1.Text = image.Model.MaxStoneSize
 	barScore.Value = image.StoredValues.GetDefault("detect_score", image.Model.DefaultScore * 100)
+	barConvex.Value = image.StoredValues.GetDefault("detect_convex", 0.5 * 100)
+	barMrr.Value = image.StoredValues.GetDefault("detect_mrr", 0.5 * 100)
+	switchGPKG.Value = image.StoredValues.GetDefault("detect_gpkg", True)
 	Dim DefaultName As String = Regex.Replace("[\s\.]", B4XFileUtils.NameWithoutExtension(image.FilePath), "_")
 	txtName.Text = image.StoredValues.GetDefault("output_name", DefaultName)
 	UpdateState
 End Sub
 
+Private Sub MultipleScales As Boolean
+	Return image.DetectionScale2 > 0
+End Sub
+
 Public Sub UpdateState
-	lblScore.Text = $"Score: ${NumberFormat2(barScore.Value / 100, 1, 2, 2, False)}"$
+	lblScore.Text = $"${NumberFormat2(barScore.Value / 100, 1, 2, 2, False)}"$
+	lblMrr.Text = $"${NumberFormat2(barMrr.Value / 100, 1, 2, 2, False)}"$
+	lblConvex.Text = $"${NumberFormat2(barConvex.Value / 100, 1, 2, 2, False)}"$
 	Dim good As Boolean = True
 	For Each txt As B4XFloatTextField In RelevantTextFields
 		If txt.Text <> "" And IsNumber(txt.Text) = False Then good = False
 	Next
-	btnDetect.Enabled = mp.PythonManager.PythonReady And good And txtName.Text <> ""
-	Dim Warnings As String
+	btnDetect.Enabled = mp.PythonManager.PythonReady And good And txtName.Text <> "" And Not(mp.PythonManager.RunningTask)
+	Dim Warnings As List = B4XCollections.CreateList
 	If txtName.Text <> "" And File.Exists(OutputFiles.Get(0), "") Then
-		Warnings = Warnings & "Output file exists and will be overwritten." & CRLF
+		Warnings.Add("Output file exists and will be overwritten.")
 	End If
-	If Warnings <> "" Then
-		lblWarning.Text = "Warnings:" & CRLF & Warnings
+	If MultipleScales Then
+		Dim loa As ListOfArrays = CreateLoA
+		If loa.GetValue(0, "min_size") > loa.GetValue(1, "min_size") Then
+			Warnings.Add("Sizes are not set correctly. Smaller scales should be matched with smaller sizes")
+		End If
+	End If
+	If Warnings.Size > 0 Then
+		Warnings.InsertAt(0, "Warnings:")
+		lblWarning.Text = B4XStrUtils.Join(Warnings, CRLF)
 	Else
 		lblWarning.Text = ""
 	End If
 End Sub
 
-Private Sub barScore_ValueChanged (Value As Int)
+Private Sub bar_ValueChanged (Value As Int)
 	UpdateState
 End Sub
 
@@ -82,31 +104,59 @@ Private Sub btnDetect_Click
 	Detect
 End Sub
 
-Private Sub Detect
-	Dim score As Double = barScore.Value / 100
-	Dim TileFolders As List = B4XCollections.CreateList
-	Dim MinSize As List = B4XCollections.CreateList
-	Dim MaxSize As List = B4XCollections.CreateList
-	TileFolders.Add(image.TilesFolder(image.DetectionScale1))
-	MinSize.Add(IIf(IsNumber(txtMinSize1.Text), txtMinSize1.Text.As(Double), 0))
-	MaxSize.Add(IIf(IsNumber(txtMaxSize1.Text), txtMaxSize1.Text.As(Double), 9999999))
-	If image.DetectionScale2 > 0 Then
-		TileFolders.Add(image.TilesFolder(image.DetectionScale2))
-		MinSize.Add(IIf(IsNumber(txtMinSize2.Text), txtMinSize2.Text.As(Double), 0))
-		MaxSize.Add(IIf(IsNumber(txtMaxSize2.Text), txtMaxSize2.Text.As(Double), 9999999))
+Private Sub CreateLoA As ListOfArrays
+	Dim loa As ListOfArrays = LOAUtils.CreateEmpty(Array("scale", "tiles", "min_size", "max_size"))
+	loa.AddRow(CreateDetectionRow(image.DetectionScale1, txtMinSize1.Text, txtMaxSize1.Text))
+	If MultipleScales Then
+		loa.AddRow(CreateDetectionRow(image.DetectionScale2, txtMinSize2.Text, txtMaxSize2.Text))
 	End If
-	Dim rs As Object = mp.PythonManager.Infer(image, score, MinSize, MaxSize, TileFolders, OutputFiles)
+	loa.Sort("scale")
+	Return loa
+End Sub
+
+Private Sub Detect
+	Dim loa As ListOfArrays = CreateLoA
+	Dim score As Double = barScore.Value / 100
+	Dim Params As InferParams
+	Params.img = image
+	Params.Score = score
+	Params.MinSize = loa.GetColumn("min_size")
+	Params.MaxSize = loa.GetColumn("max_size")
+	Params.TileFolder = loa.GetColumn("tiles")
+	Params.OutputFiles = OutputFiles
+	Params.min_convex = barConvex.Value / 100
+	Params.min_mrr = barMrr.Value / 100
+	Params.shp = Not(switchGPKG.Value)
+	Dim rs As Object = mp.PythonManager.Infer(Params)
 	Wait For (rs) Complete (Result As PyWrapper)
 	If Result.IsSuccess Then
-		image.StoredValues.Put("previous_detection", CreateMap("shape_file": OutputFiles.Get(0), "tiles_folder": TileFolders.Get(0)))
+		image.StoredValues.Put("previous_detection", _
+			CreateMap("shape_file": OutputFiles.Get(0), "tiles_folder": loa.GetValue(0, "tiles"), "model": mp.Image.Model.Name))
 		image.PersistStoredValues
 		mp.UpdateState
 		mp.ShowDetection
+		Dim scales As List = Result.Value.As(Map).Get("infer")
+		For Each ScaleMap As Map In scales
+			Dim scale As String = NumberFormat(ScaleMap.Get("scale") * 100, 1, 4)
+			Dim mrr As String = IIf(ScaleMap.Get("low_mrr") > 5, " Removed because of low mrr: " & ScaleMap.Get("low_mrr") & ".", "")
+			Dim cvx As String = IIf(ScaleMap.Get("low_convex") > 5, " Removed because of 	low convex: " & ScaleMap.Get("low_convex") & ".", "")
+			mp.MyLog($"Scale: ${scale} - Detected: ${ScaleMap.Get("detected")}.${mrr}${cvx}"$)
+		Next
+		mp.MyLog("File saved: " & B4XFileUtils.Name(OutputFiles.Get(0)))
 	End If
 End Sub
 
+Private Sub CreateDetectionRow(Scale As Double, MinSize As String, MaxSize As String) As Object()
+	Dim row(4) As Object
+	row(0) = Scale
+	row(1) = image.TilesFolder(Scale)
+	row(2) = IIf(IsNumber(MinSize), MinSize.As(Double), 0)
+	row(3) = IIf(IsNumber(MaxSize), MaxSize.As(Double), 9999999)
+	Return row
+End Sub
+
 Private Sub OutputFiles As List
-	Return Array(File.Combine(image.WorkingFolder, $"${txtName.Text}.gpkg"$))
+	Return Array(File.Combine(image.WorkingFolder, $"${txtName.Text}.${IIf(switchGPKG.Value, "gpkg", "shp")}"$))
 End Sub
 
 Private Sub StoreValues
@@ -116,7 +166,10 @@ Private Sub StoreValues
 	Next
 	image.StoredValues.Put("detect_sizes", values)
 	image.StoredValues.Put("detect_score", barScore.Value)
+	image.StoredValues.Put("detect_mrr", barMrr.Value)
+	image.StoredValues.Put("detect_convex", barConvex.Value)
 	image.StoredValues.Put("output_name", txtName.Text)
+	image.StoredValues.Put("detect_gpkg", switchGPKG.Value)
 	image.PersistStoredValues
 End Sub
 
