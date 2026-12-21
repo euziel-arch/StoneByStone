@@ -5,8 +5,6 @@ Type=Class
 Version=9.85
 @EndOfDesignText@
 
-#CustomBuildAction: after packager, %WINDIR%\System32\robocopy.exe, Python temp\build\bin\python /E /XD __pycache__ Doc pip setuptools tests
-
 #Macro: Title, Export B4XPages, ide://run?File=%B4X%\Zipper.jar&Args=%PROJECT_NAME%.zip
 'Create a local Python runtime:   ide://run?File=%WINDIR%\System32\Robocopy.exe&args=%B4X%\libraries\Python&args=Python&args=/E
 'Open local Python shell: ide://run?File=%PROJECT%\Objects\Python\WinPython+Command+Prompt.exe
@@ -21,67 +19,70 @@ Public Sub Class_Globals
 	Private txtImageFile As B4XFloatTextField
 	Private txtImageFileDD As DragDropFloatField
 	Public Dialog As B4XDialog
-	Private txtDialog As B4XFloatTextField
 	Private txtLogs As B4XView
 	Public AnotherProgressBar1 As AnotherProgressBar
 	Public lblLogs As B4XView
-	Private Settings As Map = CreateMap()
-	
+	Public Settings As Map = CreateMap()
 	Private btnBrowseImage As B4XView
 	Public PythonManager As PythonManager 'ignore
-	
 	Type Model (Path As String, Name As String, Description As String, Scale As Double, _
 		MinStoneSize As Int, MaxStoneSize As Int, DefaultScore As Double, JsonFile As String, TileStride As Int, _
 		ExampleImagePath As String)
 	Public Image As SBSImage
-	Private fcPython, fcImage As FileChooser
+	Private fcImage As FileChooser
 	Private BasePanel As B4XView
 	Public zoom As ZoomManager
-	
-	Public Objects As Map
 	Public MenuItems As Map
 	Private MenuBar1 As MenuBar
 	Private ProgressBarCounter As Int
-	
-	Public StoneByStoneFolder As String
 	Public Models As Map = CreateMap()
-	
-	
 	Private pnlContent As B4XView
 	Private btnReload As B4XView
-	Public Const CONTENT_EMPTY = 0, CONTENT_SPLIT = 1, CONTENT_INFER = 2, CONTENT_PREVIOUS_DETECTION = 3 As Int
+	Public Const CONTENT_EMPTY = 0, CONTENT_SPLIT = 1, CONTENT_INFER = 2, CONTENT_PREVIOUS_DETECTION = 3, _
+		CONTENT_PYTHON = 4 As Int
 	Public ContentMode As Int = CONTENT_EMPTY
 	Public SplitTask As SplitTask
 	Public InferTask As InferTask
 	Public ViewEditManager As ViewEditManager
 	Private RecentFiles As RecentFilesManager
+	Public PythonSettings As PythonSettings 'ignore
+	Public AppFolder As String
+	Public pnlImageFile As B4XView
+	Public VersionFloat As Float = 0.9
+	Public VersionString As String = "0.9 BETA"
+	Public DDD As DDD
+	Private fx As JFX
 End Sub
 
 Public Sub Initialize
+
 End Sub
 
 'This event will be called once, before the page becomes visible.
 Public Sub B4XPage_Created (Root1 As B4XView)
-	StoneByStoneFolder = FindRootFolder
 	Root = Root1
+	xui.SetDataFolder("StoneByStone")
+	DDD.Initialize
+	xui.RegisterDesignerClass(DDD)
+	AppFolder = B4XFileUtils.Parent(B4XFileUtils.RealPath(File.DirApp))
+	If File.Exists(xui.DefaultFolder, "settings.txt") Then
+		Settings = File.ReadString(xui.DefaultFolder, "settings.txt").As(JSON).ToMap
+	End If
 	B4XPages.GetNativeParent(Me).Icon = xui.LoadBitmap(File.DirAssets, "icon.png")
 	B4XPages.GetNativeParent(Me).Stylesheets.Add(File.GetUri(File.DirAssets, "menu.css"))
 	Root.LoadLayout("MainPage")
 	B4XPages.SetTitle(Me, "StoneByStone")
-	xui.SetDataFolder("StoneByStone")
 	SplitPane1.LoadLayout("LeftPane")
 	SplitPane1.LoadLayout("BasePanel")
 	zoom.Initialize(BasePanel)
 	splitVertical.LoadLayout("TopLeft")
 	splitVertical.LoadLayout("logsLayout")
 	RecentFiles.Initialize(Me, "RecentFiles", MenuBar1.Menus.Get(0))
+	PythonSettings.Initialize
 	ResetImage
 	PythonManager.Initialize
 	splitVertical.DividerPositions = Array As Double(0.7)
-	If File.Exists(xui.DefaultFolder, "settings.txt") Then
-		Settings = File.ReadString(xui.DefaultFolder, "settings.txt").As(JSON).ToMap
-		PythonManager.PythonPath = Settings.GetDefault("python_path", "")
-	End If
+	
 	SetTextFieldFontSizes(txtImageFile)
 	Dialog.Initialize(Root)
 	Dialog.Title = "StoneByStone"
@@ -98,8 +99,13 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	InferTask.Initialize
 	ViewEditManager.Initialize
 	UpdateState
+	ClearLogs
 	Sleep(0)
 	txtLogs.RequestFocus
+	If PythonSettings.IsValidFast = False Then
+		ConfigurePython
+	End If
+	zoom.ZoomPolygonOverlay1.MouseManager.pnl.RequestFocus
 End Sub
 
 Private Sub ResetImage
@@ -114,18 +120,6 @@ Public Sub SetTextFieldFontSizes(txt As B4XFloatTextField)
 	txt.Update
 End Sub
 
-Private Sub FindRootFolder As String
-	Dim CurrentFolder As String = File.DirApp
-	For i = 1 To 10
-		If File.Exists(CurrentFolder, "models") And File.Exists(CurrentFolder, "python") Then
-			Return CurrentFolder
-		End If
-		CurrentFolder = File.GetFileParent(CurrentFolder)
-	Next
-	ThrowException("Cannot find root folder.")
-	Return ""
-End Sub
-
 Public Sub UpdateState
 	If btnBrowseImage.Enabled = False And PythonManager.PythonReady And txtImageFile.Text = "" Then
 		MyLog("Select image file.")
@@ -136,12 +130,12 @@ Public Sub UpdateState
 	MenuItems.Get("geotiff").As(MenuItem).Enabled = Image.ManualSetCRS And PythonManager.PythonReady And Not(PythonManager.RunningTask)
 	MenuItems.Get("working_folder").As(MenuItem).Enabled = Image.Valid
 	MenuItems.Get("previous_detection").As(MenuItem).Enabled = Image.PreviousDetectionValid And Not(PythonManager.RunningTask)
+	MenuItems.Get("python_shell").As(MenuItem).Enabled = PythonSettings.IsValidFast Or PythonSettings.PythonExecutable <> ""
 	If ContentMode = CONTENT_EMPTY And Initialized(Image.Zones) Then
 		ShowSplitTask
 	Else if ContentMode = CONTENT_SPLIT Then
 		If NotInitialized(Image.Zones) Then
-			pnlContent.RemoveAllViews
-			ContentMode = CONTENT_EMPTY
+			SetContentEmpty
 		Else
 			SplitTask.UpdateState
 		End If
@@ -154,6 +148,8 @@ Public Sub UpdateState
 		End If
 	Else If ContentMode = CONTENT_PREVIOUS_DETECTION Then
 		ViewEditManager.UpdateState
+	Else If ContentMode = CONTENT_PYTHON And PythonSettings.IsValidFast Then
+		SetContentEmpty
 	End If
 	RecentFiles.SetEnabled(btnBrowseImage.Enabled)
 End Sub
@@ -173,12 +169,14 @@ End Sub
 Private Sub MenuBar1_Action
 	Dim Tag As String = Sender.As(MenuItem).Tag
 	Select Tag
-		Case "python_path"
-			SelectPythonPath
+		Case "configure_python"
+			ConfigurePython
 		Case "geotiff"
 			PythonManager.GenerateTiff(Image)
 		Case "restart_python"
 			PythonManager.Restart
+		Case "python_shell"
+			PythonSettings.PythonShell
 		Case "working_folder"
 			Dim fx As JFX
 			fx.ShowExternalDocument(File.GetUri(Image.WorkingFolder, ""))
@@ -186,11 +184,31 @@ Private Sub MenuBar1_Action
 			SetContentEmpty
 			ContentMode = CONTENT_PREVIOUS_DETECTION
 			ShowDetection
+		Case "about"
+			ShowAbout		
 	End Select
+End Sub
+Private Sub ShowAbout
+	Dim p As B4XView = xui.CreatePanel("")
+	p.SetLayoutAnimated(0, 0, 0, 400, 500)
+	p.LoadLayout("About")
+	DDD.GetViewByName(p, "Label2").Text = "Version: " & VersionString
+	DDD.GetViewByName(p, "lblMoreInformation").As(Node).MouseCursor = fx.Cursors.HAND
+	Dialog.ShowCustom(p, "OK")
+End Sub
+Public Sub ClearLogs
+	txtLogs.Text = $"StoneByStone v${VersionString}
+"$
+End Sub
+
+Private Sub ConfigurePython
+	ContentMode = CONTENT_PYTHON
+	PythonSettings.Enter(pnlContent)
 End Sub
 
 Public Sub ShowDetection
 	Dim m As Map = Image.PreviousDetectionMeta
+	zoom.EnterDetectionViewMode
 	ViewEditManager.ViewDetection(m.Get("tiles_folder"), m.Get("shape_file"))
 End Sub
 
@@ -204,39 +222,6 @@ Public Sub SplitTaskCompletedSucessfully
 	InferTask.Enter(pnlContent)
 End Sub
 
-Private Sub SelectPythonPath
-	Dim p As B4XView = xui.CreatePanel("")
-	p.SetLayoutAnimated(0, 0, 0, 400, 100)
-	p.LoadLayout("DialogChoosePath")
-	Dim rs As Object = Dialog.ShowCustom(p, "Ok", "", "Cancel")
-	txtDialog.Text = PythonManager.PythonPath
-	txtDialog.HintText = "Python executable path (browse or drop file)"
-	SetTextFieldFontSizes(txtDialog)
-	txtDialog.Update
-	Dim dd As DragDropFloatField
-	dd.Initialize(txtDialog)
-	Wait For (rs) Complete (Result As Int)
-	If Result = xui.DialogResponse_Positive Then
-		If File.Exists(txtDialog.Text, "") Then
-			PythonManager.PythonPath = txtDialog.Text
-			Settings.Put("python_path", PythonManager.PythonPath)
-			SaveSettings
-			If Initialized(PythonManager.Py) Then PythonManager.Py.KillProcess
-		End If
-	End If
-End Sub
-
-
-Private Sub btnDialogBrowse_Click
-	If NotInitialized(fcPython) Then
-		fcPython.Initialize
-	End If
-	If PythonManager.PythonPath <> "" Then fcPython.InitialDirectory = File.GetFileParent(PythonManager.PythonPath)
-	Dim p As String = fcPython.ShowOpen(B4XPages.GetNativeParent(Me))
-	If p <> "" Then
-		txtDialog.Text = p
-	End If
-End Sub
 
 Public Sub MyLog(s As String)
 	txtLogs.Text = txtLogs.Text & s & CRLF
@@ -244,11 +229,11 @@ Public Sub MyLog(s As String)
 		txtLogs.Text = txtLogs.Text.SubString(txtLogs.Text.Length - 4000)
 	End If
 	Log(s)
-	Sleep(0)
+	Sleep(10)
 	txtLogs.SelectionStart = txtLogs.Text.Length
 End Sub
 
-Private Sub SaveSettings
+Public Sub SaveSettings
 	File.WriteString(xui.DefaultFolder, "settings.txt", Settings.As(JSON).ToString)
 End Sub
 
@@ -256,6 +241,9 @@ Private Sub btnBrowseImage_Click
 	If NotInitialized(fcImage) Then
 		fcImage.Initialize
 		fcImage.SetExtensionFilter("Image files", Array("*.*"))
+		If File.Exists(AppFolder, "example_tif") Then
+			fcImage.InitialDirectory = File.Combine(AppFolder, "example_tif")
+		End If
 	End If
 	If txtImageFile.Text <> "" Then
 		fcImage.InitialDirectory = File.GetFileParent(txtImageFile.Text)
@@ -276,6 +264,7 @@ Private Sub btnReload_Click
 End Sub
 
 Private Sub LoadImage(Path As String)
+	SetContentEmpty
 	txtImageFile.Text = Path
 	If PythonManager.RunningTask = True Then
 		PythonManager.Restart
@@ -376,4 +365,20 @@ Public Sub SetToggleGroup(DesignerArgs As DesignerArgs)
 	If SelectedIndex < 0 Or SelectedIndex > DesignerArgs.Arguments.Size - 2 Then
 		SelectedIndex = 0
 	End If
+End Sub
+
+Public Sub Round3Digits(d As Double) As String
+	If d > 100 Then
+		Return NumberFormat2(d, 1, 0, 0, True)
+	End If
+	If d > 10 Then
+		Return NumberFormat2(d, 1, 1, 0, False)
+	End If
+	Return NumberFormat2(d, 1, 2, 0, False)
+End Sub
+
+Private Sub lblMoreInformation_MouseClicked (EventData As MouseEvent)
+	EventData.Consume
+	Dim fx As JFX
+	fx.ShowExternalDocument("https://stonebystone.net")
 End Sub

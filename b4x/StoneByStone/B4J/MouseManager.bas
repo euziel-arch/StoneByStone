@@ -17,7 +17,7 @@ Sub Class_Globals
 	Public CtrlHeld As Boolean
 	Public ClickThreshold As Int = 200
 	Private ClickStart As Long
-	Private SelectionColor As Int = xui.Color_Yellow
+	Private SelectionColor As Int = 0xFFFF9D00
 	Private LassoPoints As POPolygon
 	Private DrawSelectedPolygons As Boolean
 End Sub
@@ -84,6 +84,12 @@ Private Sub LeftClick(WorldPoint As POPoint)
 		Dim PolygonUnderMouse As POPolygon = mZoom.shapes.FindPolygon(WorldPoint)
 		If Initialized(PolygonUnderMouse) Then
 			mZoom.shapes.PolygonClicked(PolygonUnderMouse)
+			mZoom.DrawOverlay
+			Return '<---
+		End If
+		If mZoom.shapes.Selected.Size > 0 Then
+			mZoom.shapes.ClearSelected
+			mZoom.DrawOverlay
 			Return '<---
 		End If
 	End If
@@ -94,6 +100,11 @@ Private Sub LeftClick(WorldPoint As POPoint)
 		'add point
 		If mZoom.PolygonBeingDrawn = False Then StartDrawingPolygon
 		mZoom.CurrentPolygon.Points.Add(WorldPoint)
+		If mZoom.LargeScaleMode Then
+			mZoom.DrawCurrentPolygon(mZoom.OPTIMIZE_NO_WITH_CLEAR)
+		Else
+			mZoom.Refresh
+		End If
 		If (mZoom.Mode = mZoom.MODE_SCALE Or mZoom.Mode = mZoom.MODE_ARROW) And mZoom.CurrentPolygon.Points.Size = 2 Then mZoom.ClosePolygon
 		If mZoom.Mode = mZoom.MODE_POINT And mZoom.CurrentPolygon.Points.Size = 1 Then mZoom.ClosePolygon
 	End If
@@ -104,7 +115,7 @@ Private Sub PnlDistanceWorldPoints(p1 As POPoint, p2 As POPoint) As Double
 End Sub
 
 Private Sub LeftClickWithCtrl(WorldPoint As POPoint)
-	if mZoom.SelectionEnabled = False Then Return
+	If mZoom.SelectionEnabled = False Then Return
 	If mZoom.PolygonBeingDrawn Then
 		mZoom.CancelCurrent
 	Else
@@ -113,6 +124,7 @@ Private Sub LeftClickWithCtrl(WorldPoint As POPoint)
 			mZoom.shapes.PolygonClicked(PolygonUnderMouse)
 		End If
 	End If
+	mZoom.Refresh
 End Sub
 
 Private Sub LeftDoubleClick(WorldPoint As POPoint) 'ignore
@@ -194,7 +206,7 @@ Private Sub pnl_MouseDragged (EventData As MouseEvent)
 		mZoom.ImageOffset.Y = Max(-(mZoom.ViewScale * mZoom.ZoomTiles.LargePyramid.FullSize.Y - 0.5 * pnl.Height), mZoom.ImageOffset.Y)
 		mZoom.SetImageViewLayout
 	Else If EventData.PrimaryButtonDown Then
-		If mZoom.TooManyShapes Or mZoom.PolygonBeingDrawn or mZoom.SelectionEnabled = False Then Return
+		If mZoom.TooManyShapes Or mZoom.PolygonBeingDrawn Or mZoom.SelectionEnabled = False Then Return
 		LassoPoints.Points.Add(mZoom.PnlToWorld(CurrentMousePoint))
 		If SelectionWindowStart = True Then
 			DrawForegroundHints
@@ -230,7 +242,6 @@ Private Sub pnl_MouseClicked (EventData As MouseEvent)
 		Else If EventData.PrimaryButtonPressed Then
 			If CtrlHeld Then LeftClickWithCtrl(WorldPoint) Else LeftClick(WorldPoint)
 		End If
-		mZoom.DrawOverlay
 	End If
 End Sub
 
@@ -248,12 +259,12 @@ End Sub
 Private Sub DrawHoverOverPolygonHint
 	Dim Hovered As POPolygon = mZoom.shapes.FindPolygon(mZoom.PnlToWorld(CurrentMousePoint))
 	If Initialized(Hovered) Then
-		mZoom.DrawPolygon(Hovered, 0, mZoom.cvsFG, SelectionColor)
+		mZoom.DrawPolygon(Hovered, mZoom.OPTIMIZE_NO, mZoom.cvsFG, SelectionColor)
 	End If
 End Sub
 
 Private Sub DrawSelectionHints
-	mZoom.DrawPolygon(LassoPoints, 0, mZoom.cvsFG, xui.Color_Red, 0x88FF3000)
+	mZoom.DrawPolygon(LassoPoints, mZoom.OPTIMIZE_NO, mZoom.cvsFG, xui.Color_Red, 0x88FF3000)
 	If DrawSelectedPolygons Then
 		LassoSelection(mZoom.CalcPolygon(LassoPoints), True)
 	End If
@@ -301,7 +312,7 @@ Private Sub LassoSelection(Lasso As POPolygon, Draw As Boolean)
 		End If
 		If Match Then
 			If Draw Then
-				mZoom.DrawPolygon(pol, 0, mZoom.cvsFG, SelectionColor)
+				mZoom.DrawPolygon(pol, mZoom.OPTIMIZE_NO, mZoom.cvsFG, SelectionColor)
 			Else
 				mZoom.shapes.SelectPolygon(pol)
 			End If

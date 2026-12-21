@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Stone By Stone - No stone left unturned</title>
+    <meta name="description" content="Stone-level mapping, computational archaeology and the Stone By Stone software.">
+    <link rel="stylesheet" href="style.css">
+	<link rel="icon" type="image/jpeg" href="icon.jpg">
+</head>
+<body>
+
+    <!-- Page title and navigation -->
+    <header class="site-header" id="top">
+        <div class="container">
+            <h1>Stone By Stone</h1>
+            <p class="tagline">No stone left unturned</p>
+
+            <nav aria-label="Main navigation">
+                <a href="#background">Background</a>
+                <a href="#publications">Publications</a>
+                <a href="#software">Software</a>
+                <a href="#contactus">Contact Us</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+
+        <!-- Background: edit or add paragraphs below. -->
+        <section id="background">
+            <h2>Background</h2>
+           
+		<p>
+			<h3>What can site-wide, stone-level information tell us about an archaeological site?</h3>
+			We developed a machine learning-based methodology for detecting building stones in various types of imagery, transforming photogrammetric outputs such as orthomosaics and 3D meshes into analytical layers. Stone-level features can be aggregated across multiple spatial scales, from individual walls and households to streets, neighborhoods, and entire sites, enabling systematic analysis of architectural variation and construction styles. Quantifying this variation can shed light on the investment in construction and provide insights into the spatial and social organization of ancient settlements.
+		</p><p>
+			The research is conducted by Dr. Yitzchak Jaffe (supervisor) and Erel Uziel (PhD student) at the School of Archaeology and Maritime Cultures, University of Haifa, Israel, in collaboration with other researchers.
+		</p><p>
+			<b>StoneByStone</b> is an open-source software platform developed as part of this research, designed to make automated stone detection, mapping, and analysis accessible to archaeologists. It supports both georeferenced and non-georeferenced imagery, enabling researchers to generate, visualize, edit, and export stone-level data for further analysis. We encourage archaeologists to try the software with their own datasets, explore its potential for their research or documentation tasks, and share their feedback.
+		</p>
+			<figure>
+				<img src="9_boxes.jpg" alt="Stone detection in various sites.">
+				<figcaption>Stone detection examples (Uziel et al. 2026a)</figcaption>
+			</figure>
+			<figure>
+				<img src="walls.jpg" alt="Stone detection in standing walls.">
+				<figcaption>Stone detection in standing walls. Numbers indicate the MRR value, defined as the ratio of the stone's area to the area of its minimum rotated rectangle.</figcaption>
+			</figure>
+			<figure>
+				<img src="spatial.jpg" alt="Spatial organization.">
+				<figcaption>Site-level spatial organization based on drone imagery (left). Insula-level organization based on walls (right) (Uziel et al. 2026b).</figcaption>
+			</figure>
+        </section>
+
+        <!-- Publications: copy the article block to add another publication. -->
+        <section id="publications">
+            <h2>Publications</h2>
+            <article class="publication">
+                <p class="publication-meta">Journal of Archaeological Science · 2026</p>
+                <h3>Semi-automatic detection of building stones and wall segments
+                    of archaeological ruins</h3>
+                <p class="authors">
+                    E. Uziel, M. Zohar and Y. Jaffe
+                </p>
+                <a href="https://www.sciencedirect.com/science/article/pii/S0305440325002791"
+                   target="_blank" rel="noopener">Read paper</a>
+            </article>
+			  <article class="publication">
+                <p class="publication-meta">PNAS · 2026</p>
+                <h3>Quantifying Ancient Architecture: Stone-Level Machine Learning
+                    Reveals Architectural Variation and Settlement Growth at Shivta</h3>
+                <p class="authors">
+                    E. Uziel, G. Avni, G. M. Feinman, G. Bar-Oz and Y. Jaffe
+                </p>
+                <a href="https://doi.org/10.1073/pnas.2628851123"
+                   target="_blank" rel="noopener">Read paper</a>
+            </article>
+        </section>
+
+        <section id="software">
+            <h2>StoneByStone Software</h2>
+<p>
+    StoneByStone (SBS) provides a user interface for the detection algorithm.
+    It covers the entire workflow, from imagery to georeferenced stone layers.
+    Key features include:
+</p>
+<ul>
+    <li>Georeferencing images based on scale and location (for non-georeferenced imagery)</li>
+    <li>Selection of detection zones</li>
+    <li>Splitting imagery into tiles at one or two detection scales</li>
+    <li>Selection of the detection model</li>
+    <li>Running the detection process using the configured settings</li>
+    <li>Viewing and editing the stone layer</li>
+    <li>Exporting the layer as a GeoPackage (GPKG) or Shapefile (SHP)</li>
+    <li>Repeating the process while reusing previously generated artifacts whenever possible</li>
+</ul>
+<p>
+    The following video demonstrates the stone detection workflow using a georeferenced image:
+</p>
+		   </p>
+			<video controls preload="none" poster="video_preview.jpg" style="width: 100%;">
+				<source src="https://files.stonebystone.net/sbs_video.mp4"
+						type="video/mp4">
+			</video>
+		   <h3>Requirements</h3>
+		   SBS runs on Windows, Mac and Linux (beta is limited to Windows, contact us for other platforms instructions).
+		   A powerful computer with 32gb RAM+ is recommended. For non-small sites, a CUDA (Nvidia) compatible GPU is recommended.
+		   SBS depends on Python. Please see setup instructions. Note that an admin account is not required.
+		   <h3>Setup</h3>
+           <details>
+    <summary>Windows</summary>
+    <ol>
+        <li>Download and extract <a href="https://files.stonebystone.net/stonebystone_windows.zip">StoneByStone</a>.</li>
+        <li>Download and extract <a href="https://github.com/winpython/winpython/releases/download/2026-04/WinPython64-3.14.10.0dot.zip">WinPython</a> (dot version).</li>
+        <li>Run StoneByStone.exe.</li>
+        <li>Set the path to python.exe in the extracted WinPython folder.</li>
+        <li>Select <b>Tools → Python Shell</b>.</li>
+        <li>Install PyTorch:
+            <ul>
+                <li>If you have a CUDA-compatible GPU, follow the
+                    <a href="https://pytorch.org/get-started/locally/">PyTorch installation instructions</a>.
+                </li>
+                <li>Otherwise, run the following command:<br>
+                    <code>pip install torch torchvision</code>
+                </li>
+            </ul>
+        </li>
+        <li>To install the remaining dependencies, click the refresh button in SBS and follow the instructions.</li>
+    </ol>
+</details>
+
+<h3>Models</h3>
+<p>
+    The package includes the <code>model_top_10m</code> model, which is suitable
+    for excavated sites documented using drone imagery acquired at an altitude
+    of approximately 10 m, with a ground sampling distance (GSD) of 0.2 cm/pixel.
+</p>
+<p>
+    Additional models can be downloaded below. Extract the ZIP files
+    into the <code>models</code> folder.
+</p>
+<ul>
+    <li>
+        <a href="https://files.stonebystone.net/model_top_30m.zip"><code>model_top_30m</code></a>
+        – Designed for drone imagery acquired at an altitude of 25–30 m,
+        with a GSD of approximately 0.7 cm/pixel. Suitable for larger sites.
+    </li>
+</ul>
+
+
+        </section>
+
+        <section id="contactus">
+            <h2>Contact Us</h2>
+			<ul>
+				<li>Dr. Yitzchak Jaffe - yjaffe@humanities.haifa.ac.il</li>
+				<li>Erel Uziel - euziel@humanities.haifa.ac.il</li>
+			</ul>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>Stone by Stone</p>
+            <a href="#top">Back to top ↑</a>
+        </div>
+    </footer>
+
+</body>
+</html>

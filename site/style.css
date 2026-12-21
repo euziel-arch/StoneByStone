@@ -1,0 +1,286 @@
+/* ===== Change these values to customize the site ===== */
+:root {
+    --background: #f9f8f5;
+    --text: #292824;
+    --muted: #65645e;
+    --header: #303c36;
+    --header-text: #ffffff;
+    --accent: #3c6451;
+    --line: #dfddd6;
+    --content-width: 880px;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+
+/* ===== General layout ===== */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--background);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 17px;
+    line-height: 1.7;
+}
+
+.container {
+    width: min(var(--content-width), calc(100% - 48px));
+    margin: 0 auto;
+}
+
+p {
+    margin: 0 0 1em;
+}
+
+a {
+    color: var(--accent);
+    text-underline-offset: 4px;
+}
+
+a:hover {
+    text-decoration-thickness: 2px;
+}
+
+a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 5px;
+}
+
+img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 24px 0;
+    border-radius: 4px;
+}
+
+/* ===== Header ===== */
+.site-header {
+    padding: 64px 0 0;
+    background-color: #ffffff;
+    background-image:
+        linear-gradient(rgba(255,255,255,0.55), rgba(255,255,255,0.55)),
+        url("header.png");
+    background-size: cover;
+    background-position: center;
+    color: #303c36;
+}
+
+.site-header .tagline {
+    color: #333333;
+    font-weight: 700;
+}
+
+
+
+.site-header nav {
+    gap: 10px;
+    border-top: none;
+}
+
+.site-header nav a {
+    background-color: #303c36;
+    color: white;
+    padding: 10px 22px;
+    border-radius: 5px;
+    font-size: 16px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.2s;
+}
+
+.site-header nav a:hover {
+    background-color: #527565;
+    text-decoration: none;
+}
+}
+.site-header .tagline {
+    margin-left: -4px;
+    font-size: 22px;
+    font-weight: 600;
+    color: #303c36;
+}
+.site-header .tagline {
+    margin-left: 5px;
+}
+
+nav {
+    border-top: 1px solid #ccc;
+}
+
+nav a {
+    color: #303c36;
+}
+
+h1 {
+    margin: 0;
+    font-size: clamp(40px, 7vw, 72px);
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.045em;
+}
+
+
+
+nav a:hover {
+    text-decoration: underline;
+}
+
+/* ===== Content sections ===== */
+section {
+    padding: 42px 0;
+    border-bottom: 1px solid var(--line);
+    scroll-margin-top: 16px;
+}
+
+section:last-child {
+    border-bottom: 0;
+    padding-bottom: 56px;
+}
+
+h2 {
+    margin: 0 0 20px;
+    font-size: clamp(26px, 4vw, 32px);
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+}
+
+.intro {
+    font-size: 22px;
+    line-height: 1.55;
+    color: var(--accent);
+}
+
+ul {
+    margin: 12px 0 0;
+    padding-left: 23px;
+}
+
+li + li {
+    margin-top: 5px;
+}
+
+/* ===== Publications ===== */
+.publication {
+    padding: 4px 0 4px 20px;
+    border-left: 3px solid var(--accent);
+}
+
+.publication + .publication {
+    margin-top: 26px;
+}
+
+.publication-meta {
+    margin: 0 0 7px;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+h3 {
+    margin: 0 0 9px;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.authors {
+    color: var(--muted);
+    font-size: 15px;
+    margin-bottom: 0;
+}
+
+/* ===== Optional download button ===== */
+.button {
+    display: inline-block;
+    margin-top: 22px;
+    padding: 11px 22px;
+    border-radius: 4px;
+    background: var(--accent);
+    color: white;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.button:hover {
+    text-decoration: underline;
+}
+
+/* ===== Footer ===== */
+.site-footer {
+    border-top: 1px solid var(--line);
+    padding: 22px 0;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.site-footer .container {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.site-footer p {
+    margin: 0;
+}
+figure {
+    margin: 24px 0;
+}
+
+figure img {
+    width: 100%;
+    margin: 0;
+}
+
+figcaption {
+    margin-top: 6px;
+    font-size: 14px;
+    color: #666;
+    text-align: center;
+}
+/* ===== Mobile layout ===== */
+@media (max-width: 600px) {
+    .container {
+        width: calc(100% - 36px);
+    }
+
+    .site-header {
+        padding-top: 42px;
+    }
+
+    .tagline {
+        margin-bottom: 30px;
+    }
+
+    section {
+        padding: 32px 0;
+    }
+
+    nav {
+        gap: 10px 20px;
+    }
+}
+
+details {
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    margin: 12px 0;
+    padding: 12px 18px;
+    background: white;
+}
+
+summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--accent);
+}
+
+details[open] summary {
+    margin-bottom: 12px;
+}

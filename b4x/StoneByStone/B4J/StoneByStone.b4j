@@ -1,21 +1,25 @@
 ﻿AppType=JavaFX
 Build1=Default,b4j.example
-File1=BasePanel.bjl
-File10=SplitTask.bjl
-File11=TopLeft.bjl
-File12=ViewEditLayout.bjl
-File2=DialogChoosePath.bjl
-File3=icon.png
-File4=InferTask.bjl
-File5=LeftPane.bjl
-File6=logsLayout.bjl
-File7=MainPage.bjl
-File8=menu.css
-File9=RightPane.bjl
+File1=About.bjl
+File10=PythonSettings.bjl
+File11=RightPane.bjl
+File12=SplitTask.bjl
+File13=TopLeft.bjl
+File14=ViewEditLayout.bjl
+File2=about.jpg
+File3=BasePanel.bjl
+File4=icon.png
+File5=InferTask.bjl
+File6=LeftPane.bjl
+File7=logsLayout.bjl
+File8=MainPage.bjl
+File9=menu.css
 FileGroup1=Default Group
 FileGroup10=Default Group
 FileGroup11=Default Group
 FileGroup12=Default Group
+FileGroup13=Default Group
+FileGroup14=Default Group
 FileGroup2=Default Group
 FileGroup3=Default Group
 FileGroup4=Default Group
@@ -37,22 +41,23 @@ Library7=jreflection
 Library8=listofarrays
 Library9=pybridge
 Module1=|relative|..\B4XMainPage
-Module10=SplitTask
-Module11=ViewEditManager
-Module12=|relative|..\ZoomManager
-Module13=ZoomPolygonOverlay
-Module14=ZoomTiles
+Module10=ShapesManager
+Module11=SplitTask
+Module12=ViewEditManager
+Module13=|relative|..\ZoomManager
+Module14=ZoomPolygonOverlay
+Module15=ZoomTiles
 Module2=DragDropFloatField
 Module3=|relative|..\GeoJSON
 Module4=InferTask
 Module5=MouseManager
 Module6=|relative|..\PythonManager
-Module7=RecentFilesManager
-Module8=SBSImage
-Module9=ShapesManager
-NumberOfFiles=12
+Module7=PythonSettings
+Module8=RecentFilesManager
+Module9=SBSImage
+NumberOfFiles=14
 NumberOfLibraries=11
-NumberOfModules=14
+NumberOfModules=15
 Version=10.7
 @EndOfDesignText@
 #Region Project Attributes 
@@ -60,6 +65,8 @@ Version=10.7
 	#MainFormHeight: 1000 
 #End Region
 
+#PackagerProperty: IconFile = ..\..\..\icon.ico
+#CustomBuildAction: after packager, %PROJECT%\after_packager.bat, ""
 Public Sub Process_Globals
 	Private fx As JFX
 	Private MainForm As Form

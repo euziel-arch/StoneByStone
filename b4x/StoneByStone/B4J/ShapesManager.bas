@@ -8,12 +8,16 @@ Sub Class_Globals
 	Private mZoom As ZoomPolygonOverlay
 	Public Tree As RTree
 	Public Selected As B4XSet
+	Public Q(101) As Double
+	Public LoadedCount As Int
 End Sub
 
 Public Sub Initialize (Zoom As ZoomPolygonOverlay)
 	mZoom = Zoom
 	Tree.Initialize(2)
 	Selected.Initialize
+	Q(0) = 0
+	Q(100) = 10000
 End Sub
 
 Public Sub AddPolygon(Polygon As POPolygon)
@@ -23,6 +27,10 @@ End Sub
 Public Sub ClearAllEntries
 	Tree.Clear
 	Selected.Clear
+	For i = 1 To 99
+		Q(i) = 0
+	Next
+	LoadedCount = 0
 End Sub
 
 'Returns list of RTreeEntries
@@ -45,7 +53,19 @@ Public Sub ABMaxKey(AB As AABB) As Double()
 End Sub
 
 Public Sub Load(Entries As List)
-	Tree.Load(Entries)
+	ClearAllEntries
+	If Entries.Size > 0 Then
+		Tree.Load(Entries)
+	End If
+	Dim t As List = B4XCollections.CreateList
+	For i = 1 To 500
+		t.Add(Entries.Get(Rnd(0, Entries.Size)).As(RTreeEntry).Value.As(POPolygon).Bounds.LDim)
+	Next
+	t.Sort
+	For i = 1 To 99
+		Q(i) = t.Get(i * 5)
+	Next
+	LoadedCount = Entries.Size
 End Sub
 
 Public Sub FindPolygon (Point As POPoint) As POPolygon

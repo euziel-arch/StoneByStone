@@ -25,7 +25,7 @@ Sub Class_Globals
 	
 	Public cvsFG, cvsBG As B4XCanvas
 	Type POPoint (X As Double, Y As Double)
-	Type AABB (TopLeft As POPoint, BottomRight As POPoint)
+	Type AABB (TopLeft As POPoint, BottomRight As POPoint, LDim As Double)
 	Type POPolygon (Points As List, Bounds As AABB, Selected As Boolean)
 	Public CurrentPolygon As POPolygon
 	Public PointColor, LineColor, FillColor, FillColorOpaque, TempLineColor As Int
@@ -39,10 +39,10 @@ Sub Class_Globals
 	#if Module(ZoomManager)
 	Public ZoomManager As ZoomManager 'ignore
 	#End If
-	Public MaxNumberOfVisiblePolygons As Int = 50000
+	Public MaxNumberOfVisiblePolygons As Int = 80000
 	Public CurrentNumberOfVisiblePolygons As Int
-	Public SelectedLine As Int = xui.Color_Yellow
-	Public SelectedFill As Int = 0x99FFFF00
+	Public SelectedLine As Int = 0xFFFF9D00
+	Public SelectedFill As Int = 0x99FF9D00
 	Private fx As JFX
 	
 	Public ZoomTiles As ZoomTiles 'ignore
@@ -55,6 +55,9 @@ Sub Class_Globals
 	Public MouseManager As MouseManager 'ignore
 	Public SelectionEnabled As Boolean
 	Public OnlyOverlay As Boolean
+	Public Const OPTIMIZE_NO = -1, OPTIMIZE_STANDARD = 0, OPTIMIZE_SQUEEZE = 1, OPTIMIZE_NO_WITH_POINTS = -2, _
+		OPTIMIZE_NO_WITH_CLEAR = -3 As Int
+	Private LastDrawnOverlayTime As Long
 End Sub
 
 Public Sub Initialize (Callback As Object, EventName As String)
@@ -151,6 +154,10 @@ Public Sub SetBitmap(TilesFolder As String, ScaledBitmap As B4XBitmap)
 	SetImageViewLayout
 End Sub
 
+Public Sub getLargeScaleMode As Boolean
+	Return shapes.LoadedCount > 2000
+End Sub
+
 Public Sub Base_Resize (Width As Double, Height As Double)
 	pnl.SetLayoutAnimated(0, 0, 0, Width, Height)
 	cvsFG.Resize(Width, Height)
@@ -200,10 +207,29 @@ Public Sub ClearForegroundCanvas
 	cvsFG.ClearRect(cvsFG.TargetRect)
 End Sub
 
+Public Sub DrawCurrentPolygon (OptimizeLevel As Int)
+	If OptimizeLevel = OPTIMIZE_NO_WITH_CLEAR Then
+		CurrentPolygon = CalcPolygon(CurrentPolygon)
+		Dim r As B4XRect
+		Dim tl As POPoint = WorldToPnl(CurrentPolygon.Bounds.TopLeft)
+		Dim br As POPoint = WorldToPnl(CurrentPolygon.Bounds.BottomRight)
+		r.Initialize(tl.X, tl.Y, br.X, br.Y)
+		cvsBG.ClearRect(r)
+		OptimizeLevel = OPTIMIZE_NO_WITH_POINTS
+	End If
+	DrawPolygon(CurrentPolygon, OptimizeLevel, cvsBG)
+End Sub
+
 Public Sub DrawOverlay
 	If DisplayWorldAABB.IsInitialized = False Then Return
 	DrawOverlayIndex = DrawOverlayIndex + 1
 	Dim MyIndex As Int = DrawOverlayIndex
+	If getLargeScaleMode And LastDrawnOverlayTime + IIf(OnlyOverlay, 50, 100) > DateTime.Now Then
+		Sleep(16)
+		If MyIndex <> DrawOverlayIndex Then
+			Return
+		End If
+	End If
 	cvsBG.ClearRect(cvsBG.TargetRect)
 	cvsFG.ClearRect(cvsFG.TargetRect)
 	Dim PolygonsToDraw As List = shapes.GetShapes(DisplayWorldAABB, MaxNumberOfVisiblePolygons)
@@ -223,64 +249,88 @@ Public Sub DrawOverlay
 		ZoomManager.TooManyPolygonsStateChanges
 		#End If
 	End If
-	Dim OptimizeLevel As Int = 0
-'	If PolygonsToDraw.Size > 5000 Then
-'		OptimizeLevel = 3 'only point
+	Dim OptimizeLevel As Int = OPTIMIZE_STANDARD
 	If PolygonsToDraw.Size > 5000 Then
-		OptimizeLevel = 2 'no fill
+		OptimizeLevel = OPTIMIZE_SQUEEZE
 	End If
-	DrawPolygon(CurrentPolygon, -1, cvsBG)
-	Dim ChunkSize As Int = IIf(OnlyOverlay, 4000, 2000)
-	Dim i As Int = 0
-	For Each Entry As RTreeEntry In PolygonsToDraw
-		DrawPolygon(Entry.Value, OptimizeLevel, cvsBG)
-		i = i + 1
-		If i Mod ChunkSize = 0 And PolygonsToDraw.Size - i > ChunkSize / 2 Then
-			Sleep(10)
+	DrawCurrentPolygon (OPTIMIZE_NO_WITH_POINTS)
+	Dim n As Long = DateTime.Now
+	Dim TooSmall As Double = 3 / ViewScale
+	Dim Delta As Int = Ceil(1000 / (CurrentNumberOfVisiblePolygons + 1) * 100)
+	Dim QIndex As Int = 100 - Delta
+	Dim Intervals As List = B4XCollections.CreateList
+	Intervals.Add(Array As Int(Max(0, QIndex), 100))
+	Do While QIndex > Delta
+		Intervals.Add(Array As Int(QIndex - Delta, QIndex))
+		QIndex = QIndex - Delta
+	Loop
+	If QIndex > 0 Then
+		Intervals.Add(Array As Int(0, QIndex))
+	End If
+	Dim IntervalCount As Int
+	For Each Interval() As Int In Intervals
+		Dim MinSize As Double = shapes.Q(Interval(0))
+		Dim MaxSize As Double = shapes.Q(Interval(1))
+		If MaxSize < TooSmall Then Exit
+		For Each Entry As RTreeEntry In PolygonsToDraw
+			Dim pol As POPolygon = Entry.Value
+			If pol.Bounds.LDim > MaxSize Or pol.Bounds.LDim <= MinSize Or pol.Bounds.LDim < TooSmall Then Continue
+			DrawPolygon(pol, OptimizeLevel, cvsBG)
+		Next
+		If DateTime.Now - n > IIf(IntervalCount = 0, 6, 12) Then
+			LastDrawnOverlayTime = DateTime.Now
+			Sleep(16)
 			If MyIndex <> DrawOverlayIndex Then
-				 Return
+				Return
 			End If
+			n = DateTime.Now
 		End If
+		IntervalCount = IntervalCount + 1
 	Next
+	LastDrawnOverlayTime = DateTime.Now
 End Sub
 
 Public Sub DrawPolygon(Polygon As POPolygon, OptimizeLevel As Int, cvs As B4XCanvas, OverrideLineColor As Int = -2, _
 		OverrideFillColor As Int = -2)
 	If Polygon.Points.Size = 0 Then Return
-	Dim Fill As Boolean = OptimizeLevel <= 1 And Polygon.Points.Size > 2
+	Dim DrawSize As Double = IIf(OptimizeLevel <= OPTIMIZE_NO, 100, Polygon.Bounds.LDim * ViewScale)
+	Dim Fill As Boolean = Polygon.Points.Size > 2 And DrawSize > 8
 	OverrideFillColor = IIf(OverrideFillColor = -2, FillColor, OverrideFillColor)
 	OverrideLineColor = IIf(OverrideLineColor = -2, LineColor, OverrideLineColor)
-	Dim DrawShape As Boolean = OptimizeLevel <= 2 And Polygon.Points.Size > 1
-	Dim FillColorLocal As Int = IIf(OptimizeLevel >= 1,FillColorOpaque, OverrideFillColor)
+	Dim DrawShape As Boolean = Polygon.Points.Size > 1
 	Dim LineColorLocal As Int = OverrideLineColor
 	Dim PointColorLocal As Int = PointColor
-	Dim LocalLineWidth As Int = IIf(OptimizeLevel < 0, LineWidth * 2, LineWidth)
+	Dim LocalLineWidth As Int = IIf(OptimizeLevel = OPTIMIZE_NO_WITH_POINTS, LineWidth * 2, LineWidth)
 	If Polygon.Selected Then
-		FillColorLocal = SelectedFill
+		OverrideFillColor = SelectedFill
 		LineColorLocal = SelectedLine
 		PointColorLocal = SelectedLine
 	End If
 	If DrawShape Then
-		If Fill Then
-			Dim xx(Polygon.Points.Size) As Double
-			Dim yy(Polygon.Points.Size) As Double
+		Dim SkipEdges As Int = 1
+		If DrawSize < 10 And Polygon.Points.Size > 4 Then
+			SkipEdges = Max(1, Polygon.Points.Size / (Max(2, DrawSize / 2)))
 		End If
-		For i = 0 To Polygon.Points.Size - 1
+		If Fill Then
+			Dim xx(Ceil(Polygon.Points.Size / SkipEdges)) As Double
+			Dim yy(Ceil(Polygon.Points.Size / SkipEdges)) As Double
+		End If
+		For i = 0 To Polygon.Points.Size - 1 Step SkipEdges
 			Dim p As POPoint = WorldToPnl(Polygon.Points.Get(i))
 			If Fill Then
-				xx(i) = p.X
-				yy(i) = p.Y
+				xx(i / SkipEdges) = p.X
+				yy(i / SkipEdges) = p.Y
 			End If
 			If Polygon.Points.Size > 1 Then
-				Dim NextPoint As POPoint = WorldToPnl(Polygon.Points.Get((i + 1) Mod Polygon.Points.Size))
+				Dim NextPoint As POPoint = WorldToPnl(Polygon.Points.Get((i + SkipEdges) Mod Polygon.Points.Size))
 				cvs.DrawLine(p.X, p.Y, NextPoint.X, NextPoint.Y, LineColorLocal, LocalLineWidth)
 			End If
-			If OptimizeLevel < 0 Then
+			If OptimizeLevel = OPTIMIZE_NO_WITH_POINTS Then
 				cvs.DrawCircle(p.X, p.Y, IIf(mMode = MODE_POINT,  10, PointRadius), PointColorLocal, True, 1dip)
 			End If
 		Next
 		If Fill Then
-			cvs.As(JavaObject).RunMethod("DrawPolygonImpl", Array(xx, yy, FillColorLocal, True, (0).As(Float)))
+			cvs.As(JavaObject).RunMethod("DrawPolygonImpl", Array(xx, yy, OverrideFillColor, True, (0).As(Float)))
 		End If
 	Else
 		Dim p As POPoint = WorldToPnl(Polygon.Points.Get(0))
@@ -313,7 +363,7 @@ Public Sub ClosePolygon
 		End If
 	End If
 	CurrentPolygon = CreatePOPolygon
-	ClearForegroundCanvas
+	DrawOverlay
 End Sub
 
 
@@ -359,12 +409,8 @@ Public Sub CalcPolygon(polygon As POPolygon) As POPolygon
 	Dim TopLeft As POPoint = CreatePOPoint(999999999, 999999999)
 	Dim BottomRight As POPoint
 	BottomRight.Initialize
-	Dim floats(polygon.Points.Size * 2 + 1) As Float
-	floats(0) = polygon.Points.Size
 	For i = 0 To polygon.Points.Size - 1
 		Dim point As POPoint = polygon.Points.Get(i)
-		floats(i * 2 + 1) = point.X
-		floats(i * 2 + 2) = point.Y
 		TopLeft.X = Min(point.x, TopLeft.X)
 		TopLeft.Y = Min(point.Y, TopLeft.Y)
 		BottomRight.X = Max(point.X, BottomRight.X)
@@ -411,6 +457,7 @@ Public Sub CreateAABB (TopLeft As POPoint, BottomRight As POPoint) As AABB
 	t1.Initialize
 	t1.TopLeft = TopLeft
 	t1.BottomRight = BottomRight
+	t1.LDim = Max(BottomRight.X - TopLeft.X, BottomRight.Y - TopLeft.Y)
 	Return t1
 End Sub
 

@@ -26,6 +26,8 @@ Sub Class_Globals
 	Private lblConvex As B4XView
 	
 	Private switchGPKG As B4XSwitch
+	Private lblSweet2 As B4XView
+	Private lblSweet1 As B4XView
 End Sub
 
 Public Sub Initialize
@@ -41,11 +43,13 @@ Public Sub Enter (BasePanel As B4XView)
 		mp.SetTextFieldFontSizes(txt)
 	Next
 	RelevantTextFields = B4XCollections.CreateList(Array(txtMinSize1, txtMaxSize1))
+	lblSweet1.Text =  "Optimal range: " & mp.SplitTask.CalcSweet(image.DetectionScale1)
 	If image.DetectionScale2 > 0 Then
 		lblScale2.Text = $"Scale: $1.2{image.DetectionScale2}"$
 		RelevantTextFields.AddAll(Array(txtMinSize2, txtMaxSize2))
+		lblSweet2.Text = "Optimal range: " & mp.SplitTask.CalcSweet(image.DetectionScale2)
 	Else
-		For Each v As B4XView In Array(txtMinSize2.mBase, txtMaxSize2.mBase, lblScale2)
+		For Each v As B4XView In Array(txtMinSize2.mBase, txtMaxSize2.mBase, lblScale2, lblSweet2)
 			v.Visible = False
 		Next
 	End If
@@ -78,7 +82,7 @@ Public Sub UpdateState
 	Next
 	btnDetect.Enabled = mp.PythonManager.PythonReady And good And txtName.Text <> "" And Not(mp.PythonManager.RunningTask)
 	Dim Warnings As List = B4XCollections.CreateList
-	If txtName.Text <> "" And File.Exists(OutputFiles.Get(0), "") Then
+	If txtName.Text <> "" And File.Exists(GetOutputFile, "") Then
 		Warnings.Add("Output file exists and will be overwritten.")
 	End If
 	If MultipleScales Then
@@ -114,6 +118,10 @@ Private Sub CreateLoA As ListOfArrays
 	Return loa
 End Sub
 
+Private Sub switchGPKG_ValueChanged (Value As Boolean)
+	UpdateState
+End Sub
+
 Private Sub Detect
 	Dim loa As ListOfArrays = CreateLoA
 	Dim score As Double = barScore.Value / 100
@@ -123,15 +131,22 @@ Private Sub Detect
 	Params.MinSize = loa.GetColumn("min_size")
 	Params.MaxSize = loa.GetColumn("max_size")
 	Params.TileFolder = loa.GetColumn("tiles")
-	Params.OutputFiles = OutputFiles
+	Params.OutputFile = GetOutputFile
 	Params.min_convex = barConvex.Value / 100
 	Params.min_mrr = barMrr.Value / 100
 	Params.shp = Not(switchGPKG.Value)
+	If File.Exists(Params.OutputFile, "") Then
+		If File.Delete(Params.OutputFile, "") = False Then
+			mp.MyLog("Failed to delete output file!")
+			mp.MyLog(Params.OutputFile)
+			Return
+		End If
+	End If
 	Dim rs As Object = mp.PythonManager.Infer(Params)
 	Wait For (rs) Complete (Result As PyWrapper)
 	If Result.IsSuccess Then
 		image.StoredValues.Put("previous_detection", _
-			CreateMap("shape_file": OutputFiles.Get(0), "tiles_folder": loa.GetValue(0, "tiles"), "model": mp.Image.Model.Name))
+			CreateMap("shape_file": Params.OutputFile, "tiles_folder": loa.GetValue(0, "tiles"), "model": mp.Image.Model.Name))
 		image.PersistStoredValues
 		mp.UpdateState
 		mp.ShowDetection
@@ -139,10 +154,10 @@ Private Sub Detect
 		For Each ScaleMap As Map In scales
 			Dim scale As String = NumberFormat(ScaleMap.Get("scale") * 100, 1, 4)
 			Dim mrr As String = IIf(ScaleMap.Get("low_mrr") > 5, " Removed because of low mrr: " & ScaleMap.Get("low_mrr") & ".", "")
-			Dim cvx As String = IIf(ScaleMap.Get("low_convex") > 5, " Removed because of 	low convex: " & ScaleMap.Get("low_convex") & ".", "")
+			Dim cvx As String = IIf(ScaleMap.Get("low_convex") > 5, " Removed because of low convex: " & ScaleMap.Get("low_convex") & ".", "")
 			mp.MyLog($"Scale: ${scale} - Detected: ${ScaleMap.Get("detected")}.${mrr}${cvx}"$)
 		Next
-		mp.MyLog("File saved: " & B4XFileUtils.Name(OutputFiles.Get(0)))
+		mp.MyLog("File saved: " & B4XFileUtils.Name(Params.OutputFile))
 	End If
 End Sub
 
@@ -155,8 +170,8 @@ Private Sub CreateDetectionRow(Scale As Double, MinSize As String, MaxSize As St
 	Return row
 End Sub
 
-Private Sub OutputFiles As List
-	Return Array(File.Combine(image.WorkingFolder, $"${txtName.Text}.${IIf(switchGPKG.Value, "gpkg", "shp")}"$))
+Private Sub GetOutputFile As String
+	Return File.Combine(image.WorkingFolder, $"${txtName.Text}.${IIf(switchGPKG.Value, "gpkg", "shp")}"$)
 End Sub
 
 Private Sub StoreValues

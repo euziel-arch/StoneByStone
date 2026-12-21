@@ -109,8 +109,8 @@ End Sub
 Private Sub EnterGeoMode(NewMode As GeoMode)
 	If NewMode = CurrentGeoMode Then Return
 	pnlScaleZones.Visible = True
-	mp.ViewEditManager.LoadedShapeFileSuccess = False
 	pnlViewEdit.Visible = False
+	mp.ViewEditManager.LoadedShapeFileSuccess = False
 	If Initialized(CurrentGeoMode) Then
 		TempPolygons.Put(CurrentGeoMode.Name, PolygonsToJson)
 	End If
@@ -119,6 +119,12 @@ Private Sub EnterGeoMode(NewMode As GeoMode)
 	ZoomPolygonOverlay1.Mode = NewMode.ZoomMode
 	JsonToPolygons(TempPolygons.Get(NewMode.Name))
 	ZoomPolygonOverlay1.Refresh
+End Sub
+
+Public Sub EnterDetectionViewMode
+	CurrentGeoMode = Null
+	pnlScaleZones.Visible = False
+	pnlViewEdit.Visible = True
 End Sub
 
 Public Sub ClearBitmap

@@ -10,14 +10,14 @@ Sub Class_Globals
 	Private config As PyWrapper
 	Private pyvips As PyWrapper
 	Public PythonReady As Boolean
-	Public PythonPath As String
 	Private mp As B4XMainPage
 	Private ShortSleep As Boolean
 	Private xui As XUI
 	Public CRSData As ListOfArrays
 	Public ClosingProgram As Boolean
 	Public RunningTask As Boolean
-	Type InferParams (img As SBSImage, Score As Double, MinSize As List, MaxSize As List, TileFolder As List, OutputFiles As List, shp As Boolean, min_mrr As Double, min_convex As Double)
+	Type InferParams (img As SBSImage, Score As Double, MinSize As List, MaxSize As List, _
+		 TileFolder As List, OutputFile As String, shp As Boolean, min_mrr As Double, min_convex As Double)
 End Sub
 
 'Initializes the object. You can add parameters to this method if needed.
@@ -40,24 +40,20 @@ Public Sub RestartPython
 End Sub
 
 Private Sub PythonStateLoop
-	If PythonPath = "" Then
-		mp.MyLog("Set path to python (Settings menu).")
-	End If
 	Do While Not(ClosingProgram)
 		Try
 			Py.KillProcess
 			Sleep(500)
-			If PythonPath <> "" Then
-				Dim opt As PyOptions = Py.CreateOptions(PythonPath)
-				opt.PythonPath = "D:\StoneByStone\python"
+			If mp.PythonSettings.IsValidFast Then
+				Dim opt As PyOptions = Py.CreateOptions(mp.PythonSettings.PythonExecutable)
+				opt.PythonPath = mp.PythonSettings.PythonCodeFolder
 				Try
 					Py.Start(opt)
-					mp.MyLog("Starting python: " & PythonPath)
+					mp.MyLog("Starting python process: " & mp.PythonSettings.PythonExecutable)
 					Wait For Py_Connected (Success As Boolean)
 				Catch
 					mp.MyLog(LastException)
 					mp.MyLog("Python path reset.")
-					PythonPath = ""
 					Success = False
 				End Try
 				If Success = False Then
@@ -88,7 +84,7 @@ Private Sub AfterPythonConnected
 	mp.MyLog("Connected to python process: " & Version)
 	sbs = Py.ImportModule("sbs_main")
 	config = Py.ImportModule("HU.config")
-	config.GetField("config").SetField("models_folder", "D:\StoneByStone\models")
+	config.GetField("config").SetField("models_folder", File.Combine(mp.AppFolder, "models"))
 	pyvips = Py.ImportModule("pyvips")
 	Py.ImportModule("rasterio")
 	Py.ImportModule("pyproj.database")
@@ -175,7 +171,7 @@ Public Sub Infer(Params As InferParams) As ResumableSub
 		args.Add("zones.geojson")
 	End If
 	args.Add("-output")
-	args.AddAll(Params.OutputFiles)
+	args.Add(Params.OutputFile)
 	args.Add("-batch")
 	args.Add("2")
 	args.Add("-stone_score_threshold")
@@ -223,6 +219,7 @@ Public Sub LoadAndScaleImage (img As SBSImage) As ResumableSub
 	img.ImageWidth = Fetched.Get(0)
 	img.ImageHeight = Fetched.Get(1)
 	mp.MyLog($"Image size: $1.0{img.ImageWidth} x $1.0{img.ImageHeight}"$)
+	
 	If img.FilePath.EndsWith("tif") Or img.FilePath.EndsWith("tiff") Then
 		Wait For (ReadTif(img.FilePath).Fetch) Complete (Info As PyWrapper)
 		Dim in As List = Info.Value
@@ -231,7 +228,15 @@ Public Sub LoadAndScaleImage (img As SBSImage) As ResumableSub
 		img.LeftCoordinate = in.Get(2)
 		img.TopCoordinate = in.Get(3)
 	End If
-	If img.ImageWidth.As(Long) * img.ImageHeight > 4000 * 4000 Then
+	Dim ImageSize As Long = img.ImageWidth.As(Long) * img.ImageHeight
+	If ImageSize < 4000 * 4000 Then
+		Try
+			img.ScaledImage = xui.LoadBitmap(img.FilePath, "")
+		Catch
+			mp.MyLog("Error loading image: " & LastException)
+		End Try
+	End If
+	If NotInitialized(img.ScaledImage) Or img.ScaledImage.Width = 0 Then
 		Dim ScaledPath As String = img.ScaledImagePath
 		If File.Exists(ScaledPath, "") = False Then
 			mp.MyLog("Creating scaled down image.")
@@ -248,8 +253,6 @@ Public Sub LoadAndScaleImage (img As SBSImage) As ResumableSub
 		Else
 			mp.MyLog("Error scaling image: " & Py.PyLastException)
 		End If
-	Else
-		img.ScaledImage = xui.LoadBitmap(img.FilePath, "")
 	End If
 	image.Delete
 	Return True
@@ -371,7 +374,7 @@ Private Sub GetPythonVersion As ResumableSub
 	Dim version As PyWrapper = Py.ImportModuleFrom("sys", "version")
 	Dim cuda As PyWrapper = Py.ImportModule("torch").GetField("cuda").Run("is_available")
 	Wait For (Py.FetchObjects(Array(version, cuda))) Complete (Fetched As List)
-	Return Fetched.Get(0) & CRLF & IIf(Fetched.Get(1), "CUDA available", "CUDA not available")
+	Return Fetched.Get(0) & CRLF & IIf(Fetched.Get(1), "CUDA GPU available", "CUDA GPU not available")
 End Sub
 
 Private Sub ConvertSecondsToString(t As Object) As String

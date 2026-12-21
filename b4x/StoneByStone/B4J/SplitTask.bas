@@ -17,11 +17,14 @@ Sub Class_Globals
 	Private btnSplit As B4XView
 	Private SelectedModel As Model
 	Private lblWarning As B4XView
-	
 	Private B4XImageView1 As B4XImageView
 	Private lblExample As B4XView
 	Private xui As XUI
 	Private ModelFolder As String
+	Private lblImageScale As B4XView
+	Private lblSweet2 As B4XView
+	Private lblSweet1 As B4XView
+	Private SweetLabel As Map
 End Sub
 
 Public Sub Initialize 
@@ -35,9 +38,10 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 	geo.Initialize
 	mp.SetTextFieldFontSizes(txtScale1)
 	mp.SetTextFieldFontSizes(txtScale2)
-	ModelFolder = File.Combine(mp.StoneByStoneFolder, "models")
+	ModelFolder = File.Combine(mp.AppFolder, "models")
 	mp.Models.Clear
 	cmbModels.Items.Clear
+	SweetLabel = CreateMap(txtScale1: lblSweet1, txtScale2: lblSweet2)
 	For Each JsonFile As String In B4XFileUtils.ListFilesPlus(ModelFolder, False, Array(".json"))
 		Dim data As Map = File.ReadString(JsonFile, "").As(JSON).ToMap
 		Dim m As Model
@@ -65,23 +69,30 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 	Else
 		Dim SelectedModel As Model
 	End If
-
+	lblImageScale.Text = $"Image scale: $1.4{image.ScaleCM} cm/pixel"$
 End Sub
 
 Public Sub UpdateState
 	btnSplit.Enabled = mp.PythonManager.PythonReady And _
 		Initialized(SelectedModel) And IsNumber(txtScale1.Text) And txtScale1.Text > 0 _
 		And (txtScale2.Text = "" Or IsNumber(txtScale2.Text)) And Not(mp.PythonManager.RunningTask)
+	cmbModels.Enabled = Not(mp.PythonManager.RunningTask)
+	lblSweet1.Visible = False
+	lblSweet2.Visible = False
 	If btnSplit.Enabled Then
 		Dim Warning As List = B4XCollections.CreateList
-		For Each s As String In Array(txtScale1.Text, txtScale2.Text)
+		For Each t As B4XFloatTextField In Array(txtScale1, txtScale2)
+			Dim s As String = t.Text
 			If IsNumber(s) = False Then Continue
 			Dim scale As Double = s
 			If scale <= 0 Then Continue
 			Dim ratio As Double = scale / SelectedModel.Scale
 			If ratio < 0.5 Or ratio > 2 Then Warning.Add("Detection scale is significantly different than model scale.")
 			ratio = scale / image.ScaleCM
-		If ratio < 0.3 Or ratio > 3 Then Warning.Add("Detection scale is significantly different than image scale.")
+			Dim sweet As B4XView = SweetLabel.Get(t)
+			sweet.Visible = True
+			sweet.Text = CalcSweet(scale)
+			If ratio < 0.3 Or ratio > 3 Then Warning.Add("Detection scale is significantly different than image scale.")
 			Dim NumberOfTiles As Int = image.ImageWidth * image.ImageHeight * image.ScaleCM * image.ScaleCM / _
 				scale / scale / SelectedModel.TileStride / SelectedModel.TileStride
 			For Each w As Int In Array(50000, 20000, 5000)
@@ -99,7 +110,9 @@ Public Sub UpdateState
 	End If
 End Sub
 
-
+Public Sub CalcSweet(scale As Double) As String
+	Return $"${mp.Round3Digits(30 * 30 * scale * scale)} - ${mp.Round3Digits(100 * 100 * scale * scale)} cm²"$
+End Sub
 
 Private Sub Split
 	For Each DetectionScale As Double In Array(image.DetectionScale1, image.DetectionScale2)

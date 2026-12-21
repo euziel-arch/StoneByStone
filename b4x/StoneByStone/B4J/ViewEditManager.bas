@@ -56,7 +56,6 @@ End Sub
 Public Sub UpdateState
 	btnSave.Enabled = LoadedShapeFileSuccess And Not(mp.PythonManager.RunningTask)
 	btnReload.Enabled = btnSave.Enabled
-	zm.pnlScaleZones.Visible = LoadedShapeFileSuccess
 End Sub
 
 Private Sub Save
@@ -132,11 +131,16 @@ Private Sub btnReload_Click
 	Wait For (mp.Dialog.Show("Changes will be discarded. Continue?", "Yes", "No", "Cancel")) Complete (Result As Int)
 	If Result = xui.DialogResponse_Positive Then
 		mp.ShowDetection
+		UpdateOverlayState
 	End If
 End Sub
 
 Private Sub btnShowGround_Click
 	ZoomPolygon.OnlyOverlay = Not(ZoomPolygon.OnlyOverlay)
+	UpdateOverlayState
+End Sub
+
+Private Sub UpdateOverlayState
 	btnShowGround.Text = IIf(ZoomPolygon.OnlyOverlay, Chr(0xF070), Chr(0xF06E))
 	ZoomPolygon.TilesPanel.Visible = Not(ZoomPolygon.OnlyOverlay)
 	ZoomPolygon.SetImageViewLayout
