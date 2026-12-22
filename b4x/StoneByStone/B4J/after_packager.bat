@@ -1,6 +1,6 @@
 cd "%~dp0"
 mkdir Objects\temp\build\python
-robocopy python Objects\temp\build\python *.py /S
+robocopy python Objects\temp\build\python *.py requirements.txt /S
 ren Objects\temp\build StoneByStone
 cd Objects\temp\StoneByStone
 "C:\Program Files\7-Zip\7z.exe" a -tzip ..\StoneByStone_windows_update.zip *

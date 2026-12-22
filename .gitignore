@@ -7,3 +7,4 @@ Objects/
 app.log
 __pycache__/
 .idea/
+b4x/StoneByStone/B4J/after_packager.bat

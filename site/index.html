@@ -31,8 +31,8 @@
         <section id="background">
             <h2>Background</h2>
            
-		<p>
 			<h3>What can site-wide, stone-level information tell us about an archaeological site?</h3>
+		<p>
 			We developed a machine learning-based methodology for detecting building stones in various types of imagery, transforming photogrammetric outputs such as orthomosaics and 3D meshes into analytical layers. Stone-level features can be aggregated across multiple spatial scales, from individual walls and households to streets, neighborhoods, and entire sites, enabling systematic analysis of architectural variation and construction styles. Quantifying this variation can shed light on the investment in construction and provide insights into the spatial and social organization of ancient settlements.
 		</p><p>
 			The research is conducted by Dr. Yitzchak Jaffe (supervisor) and Erel Uziel (PhD student) at the School of Archaeology and Maritime Cultures, University of Haifa, Israel, in collaboration with other researchers.
@@ -50,6 +50,13 @@
 			<figure>
 				<img src="spatial.jpg" alt="Spatial organization.">
 				<figcaption>Site-level spatial organization based on drone imagery (left). Insula-level organization based on walls (right) (Uziel et al. 2026b).</figcaption>
+			</figure>
+			<figure>
+			<video controls preload="none" poster="mycenae_preview.jpg" style="width: 100%;">
+				<source src="https://files.stonebystone.net/mycenae.mp4"
+						type="video/mp4">
+			</video>
+			<figcaption>Example of 3D stone detection.</figcaption>
 			</figure>
         </section>
 
@@ -98,23 +105,23 @@
 <p>
     The following video demonstrates the stone detection workflow using a georeferenced image:
 </p>
-		   </p>
 			<video controls preload="none" poster="video_preview.jpg" style="width: 100%;">
 				<source src="https://files.stonebystone.net/sbs_video.mp4"
 						type="video/mp4">
 			</video>
 		   <h3>Requirements</h3>
-		   SBS runs on Windows, Mac and Linux (beta is limited to Windows, contact us for other platforms instructions).
-		   A powerful computer with 32gb RAM+ is recommended. For non-small sites, a CUDA (Nvidia) compatible GPU is recommended.
-		   SBS depends on Python. Please see setup instructions. Note that an admin account is not required.
+		  SBS runs on Windows, macOS, and Linux. The current beta release is limited to Windows; contact us for installation instructions for other platforms.
+A powerful computer with at least 32 GB of RAM is recommended. For larger sites, a CUDA-compatible NVIDIA GPU is recommended.
+SBS requires Python. See the setup instructions below. Administrator privileges are not required.
 		   <h3>Setup</h3>
            <details>
     <summary>Windows</summary>
     <ol>
-        <li>Download and extract <a href="https://files.stonebystone.net/stonebystone_windows.zip">StoneByStone</a>.</li>
+        <li>Download and extract <a href="https://files.stonebystone.net/StoneByStone_windows.zip">StoneByStone</a>.<br>
+		If you are updating an existing installation, download the update package instead and extract it into your existing StoneByStone folder, replacing existing files: <a href="https://files.stonebystone.net/StoneByStone_windows_update.zip">Update package</a></li>
         <li>Download and extract <a href="https://github.com/winpython/winpython/releases/download/2026-04/WinPython64-3.14.10.0dot.zip">WinPython</a> (dot version).</li>
         <li>Run StoneByStone.exe.</li>
-        <li>Set the path to python.exe in the extracted WinPython folder.</li>
+        <li>In StoneByStone, set the Python executable path by selecting <code>python.exe</code> from the extracted WinPython folder.</li>
         <li>Select <b>Tools → Python Shell</b>.</li>
         <li>Install PyTorch:
             <ul>
@@ -130,11 +137,54 @@
     </ol>
 </details>
 
+
+<h3>Scale</h3>
+<p>
+Scale is an important parameter that has a significant impact on the detection results.
+Similar to Ground Sampling Distance (GSD), it is defined as the ratio of centimeters
+to pixels. For example, a scale of 0.7 means that each pixel represents 0.7 cm
+in the real world.
+</p>
+<p>
+Pay attention to the scale units, as many tools express scale in meters per pixel
+rather than centimeters per pixel: 0.7 cm/pixel = 0.007 m/pixel.
+</p>
+<p>
+During the detection process, the imagery is divided into tiles at a specified scale.
+There are three relevant scales:
+</p>
+<ol>
+    <li><strong>Model scale:</strong> Each detection model is trained on images
+    at a specific scale.</li>
+    <li><strong>Image scale:</strong> The scale of the source imagery or orthomosaic.
+    It depends on the camera specifications and the distance from the photographed
+    surface.</li>
+    <li><strong>Tile scale:</strong> The user-defined scale at which the tiles
+    are generated and processed by the detection model. The user can specify two scales, generating two sets of tiles and running detection on both.</li>
+</ol>
+<p>
+By default, the three scales should be close to one another. However, in some cases,
+using different scales can improve the detection results.
+SBS supports multi-scale tile splitting for such cases.
+</p>
+<p>
+If the image scale is smaller than the model scale, using multiple tile scales
+can improve the detection of smaller stones. For example, if the model scale is
+0.2 (model_top_10m) and the image scale is 0.1, you can set Scale 1 to 0.1
+and Scale 2 to 0.2.
+During the detection step, set the stone size limits for Scale 1 to 50–200 cm²
+and for Scale 2 to 200–4000 cm².
+Note that SBS displays an estimated optimal stone size range based on the tile scale.
+</p>
+<p>
+Another case where using a different scale can be beneficial is when detecting relatively large stones. Increasing the tile scale reduces the size of these stones in pixels, bringing them closer to the size range on which the model was trained. It also allows larger stones to fit within individual tiles.
+</p>
+
 <h3>Models</h3>
 <p>
-    The package includes the <code>model_top_10m</code> model, which is suitable
-    for excavated sites documented using drone imagery acquired at an altitude
-    of approximately 10 m, with a ground sampling distance (GSD) of 0.2 cm/pixel.
+    The package includes the <code>model_top_30m</code> model, which is suitable
+    for large sites documented using drone imagery acquired at an altitude
+    of approximately 25 m, with a ground sampling distance (GSD) of 0.7 cm/pixel.
 </p>
 <p>
     Additional models can be downloaded below. Extract the ZIP files
@@ -142,13 +192,21 @@
 </p>
 <ul>
     <li>
-        <a href="https://files.stonebystone.net/model_top_30m.zip"><code>model_top_30m</code></a>
-        – Designed for drone imagery acquired at an altitude of 25–30 m,
-        with a GSD of approximately 0.7 cm/pixel. Suitable for larger sites.
+        <a href="https://files.stonebystone.net/model_top_10m.zip"><b><code>model_top_10m</code></b></a>
+        – Designed for drone imagery acquired at an altitude of 10 m,
+        with a GSD of approximately 0.2 cm/pixel. Suitable for smaller sites and excavations.
     </li>
 </ul>
-
-
+<h3>Tips</h3>
+<ul>
+    <li>You can restart the process by clicking the "Reload" button next to
+    the image path. Previously generated artifacts will be reused whenever possible.</li>
+    <li>Select <b>Tools → Restart Python</b> to cancel a long-running task.</li>
+    <li>If you encounter a timeout during Python setup, click the refresh button
+    to try again.</li>
+	<li>The installation package includes a small TIFF file in the
+<code>example_tif</code> folder, which can be used for quick testing.</li>
+</ul>
         </section>
 
         <section id="contactus">
@@ -157,6 +215,7 @@
 				<li>Dr. Yitzchak Jaffe - yjaffe@humanities.haifa.ac.il</li>
 				<li>Erel Uziel - euziel@humanities.haifa.ac.il</li>
 			</ul>
+		</section>
     </main>
 
     <footer class="site-footer">
