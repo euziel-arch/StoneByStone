@@ -18,20 +18,27 @@ Sub Class_Globals
 	Private txtMinSize2 As B4XFloatTextField
 	Private txtMaxSize2 As B4XFloatTextField
 	Private RelevantTextFields As List
-	Private txtName As B4XFloatTextField
 	Private xui As XUI
 	Private barMrr As B4XSeekBar
 	Private lblMrr As B4XView
 	Private barConvex As B4XSeekBar
 	Private lblConvex As B4XView
-	
-	Private switchGPKG As B4XSwitch
 	Private lblSweet2 As B4XView
 	Private lblSweet1 As B4XView
+	Public fcOutputFile As FileChooser
 End Sub
 
 Public Sub Initialize
 	mp = B4XPages.MainPage
+	fcOutputFile.Initialize
+	AddExtensionFilter(fcOutputFile, "GeoPackage", Array("*.gpkg"))
+	AddExtensionFilter(fcOutputFile, "Shape File", Array("*.shp"))
+End Sub
+
+Private Sub AddExtensionFilter(FileChooser As FileChooser, Description As String, Extensions As List)
+	Dim Filter As JavaObject
+	Filter.InitializeNewInstance("javafx.stage.FileChooser$ExtensionFilter", Array(Description, Extensions))
+	FileChooser.As(JavaObject).RunMethodJO("getExtensionFilters").RunMethod("add", Array(Filter))
 End Sub
 
 Public Sub Enter (BasePanel As B4XView)
@@ -39,7 +46,8 @@ Public Sub Enter (BasePanel As B4XView)
 	BasePanel.RemoveAllViews
 	BasePanel.LoadLayout("InferTask")
 	lblScale1.Text = $"Scale: $1.2{image.DetectionScale1}"$
-	For Each txt As B4XFloatTextField In Array(txtMinSize1, txtMaxSize1, txtMaxSize2, txtMinSize2, txtName)
+	
+	For Each txt As B4XFloatTextField In Array(txtMinSize1, txtMaxSize1, txtMaxSize2, txtMinSize2)
 		mp.SetTextFieldFontSizes(txt)
 	Next
 	RelevantTextFields = B4XCollections.CreateList(Array(txtMinSize1, txtMaxSize1))
@@ -62,9 +70,7 @@ Public Sub Enter (BasePanel As B4XView)
 	barScore.Value = image.StoredValues.GetDefault("detect_score", image.Model.DefaultScore * 100)
 	barConvex.Value = image.StoredValues.GetDefault("detect_convex", 0.5 * 100)
 	barMrr.Value = image.StoredValues.GetDefault("detect_mrr", 0.5 * 100)
-	switchGPKG.Value = image.StoredValues.GetDefault("detect_gpkg", True)
-	Dim DefaultName As String = Regex.Replace("[\s\.]", B4XFileUtils.NameWithoutExtension(image.FilePath), "_")
-	txtName.Text = image.StoredValues.GetDefault("output_name", DefaultName)
+	
 	UpdateState
 End Sub
 
@@ -80,11 +86,8 @@ Public Sub UpdateState
 	For Each txt As B4XFloatTextField In RelevantTextFields
 		If txt.Text <> "" And IsNumber(txt.Text) = False Then good = False
 	Next
-	btnDetect.Enabled = mp.PythonManager.PythonReady And good And txtName.Text <> "" And Not(mp.PythonManager.RunningTask)
+	btnDetect.Enabled = mp.PythonManager.PythonReady And good And Not(mp.PythonManager.RunningTask)
 	Dim Warnings As List = B4XCollections.CreateList
-	If txtName.Text <> "" And File.Exists(GetOutputFile, "") Then
-		Warnings.Add("Output file exists and will be overwritten.")
-	End If
 	If MultipleScales Then
 		Dim loa As ListOfArrays = CreateLoA
 		If loa.GetValue(0, "min_size") > loa.GetValue(1, "min_size") Then
@@ -104,8 +107,18 @@ Private Sub bar_ValueChanged (Value As Int)
 End Sub
 
 Private Sub btnDetect_Click
-	StoreValues
-	Detect
+	Dim OutputFile As String = image.StoredValues.GetDefault("output_file", "")
+	If File.Exists(OutputFile, "") Then
+		fcOutputFile.InitialDirectory = B4XFileUtils.Parent(OutputFile)
+		fcOutputFile.InitialFileName = B4XFileUtils.Name(OutputFile)
+	Else
+		fcOutputFile.InitialDirectory = image.WorkingFolder
+		fcOutputFile.InitialFileName = Regex.Replace("[\s\.]", B4XFileUtils.NameWithoutExtension(image.FilePath), "_") & ".gpkg"
+	End If
+	Dim s As String = fcOutputFile.ShowSave(B4XPages.GetNativeParent(mp))
+	If s = "" Then Return
+	StoreValues(s)
+	Detect(s)
 End Sub
 
 Private Sub CreateLoA As ListOfArrays
@@ -122,7 +135,7 @@ Private Sub switchGPKG_ValueChanged (Value As Boolean)
 	UpdateState
 End Sub
 
-Private Sub Detect
+Private Sub Detect (OutputFile As String)
 	Dim loa As ListOfArrays = CreateLoA
 	Dim score As Double = barScore.Value / 100
 	Dim Params As InferParams
@@ -131,10 +144,9 @@ Private Sub Detect
 	Params.MinSize = loa.GetColumn("min_size")
 	Params.MaxSize = loa.GetColumn("max_size")
 	Params.TileFolder = loa.GetColumn("tiles")
-	Params.OutputFile = GetOutputFile
+	Params.OutputFile = OutputFile
 	Params.min_convex = barConvex.Value / 100
 	Params.min_mrr = barMrr.Value / 100
-	Params.shp = Not(switchGPKG.Value)
 	If File.Exists(Params.OutputFile, "") Then
 		If File.Delete(Params.OutputFile, "") = False Then
 			mp.MyLog("Failed to delete output file!")
@@ -157,7 +169,7 @@ Private Sub Detect
 			Dim cvx As String = IIf(ScaleMap.Get("low_convex") > 5, " Removed because of low convex: " & ScaleMap.Get("low_convex") & ".", "")
 			mp.MyLog($"Scale: ${scale} - Detected: ${ScaleMap.Get("detected")}.${mrr}${cvx}"$)
 		Next
-		mp.MyLog("File saved: " & B4XFileUtils.Name(Params.OutputFile))
+		mp.MyLog("File saved: " & Params.OutputFile)
 	End If
 End Sub
 
@@ -170,11 +182,7 @@ Private Sub CreateDetectionRow(Scale As Double, MinSize As String, MaxSize As St
 	Return row
 End Sub
 
-Private Sub GetOutputFile As String
-	Return File.Combine(image.WorkingFolder, $"${txtName.Text}.${IIf(switchGPKG.Value, "gpkg", "shp")}"$)
-End Sub
-
-Private Sub StoreValues
+Private Sub StoreValues (OutputFile As String)
 	Dim values As List = B4XCollections.CreateList
 	For Each t As B4XFloatTextField In RelevantTextFields
 		values.Add(t.Text)
@@ -183,8 +191,7 @@ Private Sub StoreValues
 	image.StoredValues.Put("detect_score", barScore.Value)
 	image.StoredValues.Put("detect_mrr", barMrr.Value)
 	image.StoredValues.Put("detect_convex", barConvex.Value)
-	image.StoredValues.Put("output_name", txtName.Text)
-	image.StoredValues.Put("detect_gpkg", switchGPKG.Value)
+	image.StoredValues.Put("output_file", OutputFile)
 	image.PersistStoredValues
 End Sub
 

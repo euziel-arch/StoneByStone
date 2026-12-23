@@ -68,10 +68,10 @@ Private Sub Save
 	Wait For (res.Fetch) Complete (res As PyWrapper)
 	mp.HideProgress
 	If res.IsSuccess = False Then
-		mp.MyLog("Error saving shape file: " & B4XFileUtils.Name(ShapeFile))
+		mp.MyLog("Error saving file: " & ShapeFile)
 		Return
 	End If
-	mp.MyLog("Shape file saved: " & B4XFileUtils.Name(ShapeFile))
+	mp.MyLog("File saved: " & ShapeFile)
 End Sub
 
 
@@ -123,6 +123,7 @@ Private Sub tglMode_SelectedChange(Selected As Boolean)
 End Sub
 
 Private Sub btnSave_Click
+	
 	Save
 End Sub
 

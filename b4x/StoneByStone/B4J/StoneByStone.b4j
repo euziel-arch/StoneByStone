@@ -66,7 +66,7 @@ Version=10.7
 #End Region
 
 #PackagerProperty: IconFile = ..\..\..\icon.ico
-#CustomBuildAction: after packager, %PROJECT%\after_packager.bat, ""
+#CustomBuildAction: after packager, %WINDIR%\System32\cmd.exe, /c start "Build package" cmd.exe /k D:\StoneByStoneRoot\after_packager.bat
 Public Sub Process_Globals
 	Private fx As JFX
 	Private MainForm As Form

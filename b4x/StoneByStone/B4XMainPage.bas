@@ -48,8 +48,8 @@ Public Sub Class_Globals
 	Public PythonSettings As PythonSettings 'ignore
 	Public AppFolder As String
 	Public pnlImageFile As B4XView
-	Public VersionFloat As Float = 0.9
-	Public VersionString As String = "0.9 BETA"
+	Public VersionFloat As Float = 0.92
+	Public VersionString As String = "0.92 BETA"
 	Public DDD As DDD
 	Private fx As JFX
 End Sub
@@ -68,6 +68,7 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	If File.Exists(xui.DefaultFolder, "settings.txt") Then
 		Settings = File.ReadString(xui.DefaultFolder, "settings.txt").As(JSON).ToMap
 	End If
+	Settings.Put("version", VersionFloat)
 	B4XPages.GetNativeParent(Me).Icon = xui.LoadBitmap(File.DirAssets, "icon.png")
 	B4XPages.GetNativeParent(Me).Stylesheets.Add(File.GetUri(File.DirAssets, "menu.css"))
 	Root.LoadLayout("MainPage")

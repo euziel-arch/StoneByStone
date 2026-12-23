@@ -16,12 +16,16 @@ Sub Class_Globals
 	Private PIPPath As String
 	Private btnRefresh As B4XView
 	Public PythonCodeFolder As String
+	Private mModelsFolder As String
+	Private FolderChooser As DirectoryChooser
+	Private txtModels As B4XFloatTextField
 End Sub
 
 Public Sub Initialize
 	mp = B4XPages.MainPage
 	PythonCodeFolder = File.Combine(mp.AppFolder, "python")
 	PythonExecutable = mp.Settings.GetDefault("python_exe", "")
+	mModelsFolder = mp.Settings.GetDefault("models_folder", "")
 	valid = mp.Settings.GetDefault("python_valid", False)
 	If File.Exists(PythonExecutable, "") = False Then
 		valid = False
@@ -35,6 +39,7 @@ Public Sub Enter (BasePanel As B4XView)
 	Dim dd As DragDropFloatField
 	dd.Initialize(txtPath)
 	txtPath.Text = PythonExecutable
+	txtModels.Text = mModelsFolder
 	valid = False
 	UpdateState
 End Sub
@@ -42,6 +47,7 @@ End Sub
 Public Sub SaveSettings
 	mp.Settings.Put("python_exe", PythonExecutable)
 	mp.Settings.Put("python_valid", valid)
+	mp.Settings.Put("models_folder", mModelsFolder)
 	mp.SaveSettings
 End Sub
 
@@ -51,6 +57,11 @@ End Sub
 
 Private Sub btnRefresh_Click
 	CheckValid(PythonExecutable)
+End Sub
+
+Public Sub getModelsFolder As String
+	If mModelsFolder = "" Then Return File.Combine(mp.AppFolder, "models")
+	Return mModelsFolder
 End Sub
 
 Private Sub txtPath_TextChanged (Old As String, New As String)
@@ -69,18 +80,33 @@ Private Sub btnBrowse_Click
 	If s <> "" Then txtPath.Text = s
 End Sub
 
+
+Private Sub btnModelsBrowse_Click
+	If NotInitialized(FolderChooser) Then FolderChooser.Initialize
+	If File.Exists(txtModels.Text, "") Then
+		FolderChooser.InitialDirectory = txtModels.Text
+	End If
+	Dim s As String = FolderChooser.Show(B4XPages.GetNativeParent(mp))
+	If s <> "" Then
+		txtModels.Text = s
+	End If
+End Sub
+
 Public Sub IsValidFast As Boolean
 	Return valid
 End Sub
 
 Private Sub CheckValid (Path As String)
 	valid = False
-	If Initialized(lblInstructions) Then
-		lblInstructions.Text = ""
-	End If
+	lblInstructions.Text = ""
+	mModelsFolder = txtModels.Text
 	mp.ClearLogs
 	If File.Exists(Path, "") = False Then
 		mp.MyLog("Python executable not found.")
+		Return
+	End If
+	If File.IsDirectory(getModelsFolder, "") = False Then
+		mp.MyLog("Models folder not found.")
 		Return
 	End If
 	mp.ShowIndeterminateProgress
@@ -163,4 +189,5 @@ Private Sub RunSinglePython(Path As String, Command As String) As ResumableSub
 		Return "Error: " & StdErr
 	End If
 End Sub
+
 

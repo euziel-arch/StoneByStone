@@ -7,6 +7,14 @@
     <meta name="description" content="Stone-level mapping, computational archaeology and the Stone By Stone software.">
     <link rel="stylesheet" href="style.css">
 	<link rel="icon" type="image/jpeg" href="icon.jpg">
+	<meta property="og:title" content="StoneByStone – No stone left unturned">
+	<meta property="og:description" content="Automated stone detection, mapping and analysis for archaeological research and documentation.">
+	<meta property="og:image" content="https://stonebystone.net/about.jpg">
+	<meta property="og:url" content="https://stonebystone.net/">
+	<meta property="og:type" content="website">
+	<meta property="og:image:width" content="500">
+	<meta property="og:image:height" content="465">
+	<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 
@@ -20,14 +28,20 @@
                 <a href="#background">Background</a>
                 <a href="#publications">Publications</a>
                 <a href="#software">Software</a>
-                <a href="#contactus">Contact Us</a>
+                <a href="#setup">Download</a>
+                <a href="#contactus">Contact&nbsp;Us</a>
             </nav>
         </div>
     </header>
 
     <main class="container">
 
-        <!-- Background: edit or add paragraphs below. -->
+        <section id="updates">
+		 <h2>Updates</h2>
+		 <ul>
+		 <li>2026-12-23: v0.92 released</li>
+		 </ul>
+		</section>
         <section id="background">
             <h2>Background</h2>
            
@@ -35,7 +49,7 @@
 		<p>
 			We developed a machine learning-based methodology for detecting building stones in various types of imagery, transforming photogrammetric outputs such as orthomosaics and 3D meshes into analytical layers. Stone-level features can be aggregated across multiple spatial scales, from individual walls and households to streets, neighborhoods, and entire sites, enabling systematic analysis of architectural variation and construction styles. Quantifying this variation can shed light on the investment in construction and provide insights into the spatial and social organization of ancient settlements.
 		</p><p>
-			The research is conducted by Dr. Yitzchak Jaffe (supervisor) and Erel Uziel (PhD student) at the School of Archaeology and Maritime Cultures, University of Haifa, Israel, in collaboration with other researchers.
+			The research is conducted by Dr. Yitzchak Jaffe (supervisor) and Erel Uziel (PhD student) at the School of Archaeology and Maritime Cultures, University of Haifa, Israel, in collaboration with other researchers, including Prof. Zohar, Prof. Avni, and Prof. Bar-Oz from the University of Haifa, and Prof. Feinman from the Field Museum in Chicago.
 		</p><p>
 			<b>StoneByStone</b> is an open-source software platform developed as part of this research, designed to make automated stone detection, mapping, and analysis accessible to archaeologists. It supports both georeferenced and non-georeferenced imagery, enabling researchers to generate, visualize, edit, and export stone-level data for further analysis. We encourage archaeologists to try the software with their own datasets, explore its potential for their research or documentation tasks, and share their feedback.
 		</p>
@@ -113,12 +127,11 @@
 		  SBS runs on Windows, macOS, and Linux. The current beta release is limited to Windows; contact us for installation instructions for other platforms.
 A powerful computer with at least 32 GB of RAM is recommended. For larger sites, a CUDA-compatible NVIDIA GPU is recommended.
 SBS requires Python. See the setup instructions below. Administrator privileges are not required.
-		   <h3>Setup</h3>
-           <details>
+		   <h3 id="setup">Download + Setup</h3>
+	<details open>
     <summary>Windows</summary>
     <ol>
-        <li>Download and extract <a href="https://files.stonebystone.net/StoneByStone_windows.zip">StoneByStone</a>.<br>
-		If you are updating an existing installation, download the update package instead and extract it into your existing StoneByStone folder, replacing existing files: <a href="https://files.stonebystone.net/StoneByStone_windows_update.zip">Update package</a></li>
+        <li>Download and extract <a href="https://files.stonebystone.net/StoneByStone_windows_0.92.zip">StoneByStone</a>.<br>
         <li>Download and extract <a href="https://github.com/winpython/winpython/releases/download/2026-04/WinPython64-3.14.10.0dot.zip">WinPython</a> (dot version).</li>
         <li>Run StoneByStone.exe.</li>
         <li>In StoneByStone, set the Python executable path by selecting <code>python.exe</code> from the extracted WinPython folder.</li>

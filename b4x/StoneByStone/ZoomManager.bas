@@ -25,7 +25,6 @@ Sub Class_Globals
 	Private tglScale As B4XView
 	Private tglCoordinage As B4XView
 	Private DisabledButtons As B4XSet
-	Private tglZones As B4XView
 	Private TempPolygons As Map = CreateMap()
 	Type GeoMode (ZoomMode As Int, Name As String, Button As B4XView, ClosePolygonWhenLoading As Boolean)
 	Private Const GM_SCALE = "scale", GM_COORDINATE = "coordinate", GM_ZONES = "zones" As String
@@ -36,7 +35,6 @@ Sub Class_Globals
 	Public pnlViewEdit As B4XView
 	Public pnlScaleZones As B4XView
 	Private lblInstructions As B4XView
-	
 End Sub
 
 Public Sub Initialize (Parent As B4XView)
@@ -52,7 +50,7 @@ Public Sub Initialize (Parent As B4XView)
 	GeoModes.Initialize
 	CreateGeoMode(ZoomPolygonOverlay1.MODE_SCALE, GM_SCALE, tglScale)
 	CreateGeoMode(ZoomPolygonOverlay1.MODE_POINT, GM_COORDINATE, tglCoordinage)
-	CreateGeoMode(ZoomPolygonOverlay1.MODE_POLYGONS, GM_ZONES, tglZones)
+	CreateGeoMode(ZoomPolygonOverlay1.MODE_POLYGONS, GM_ZONES, Null)
 	pnlZones.Visible = False
 	lblInstructions.Visible = False
 	pnlScaleZones.As(Node).PickOnBounds = False
@@ -63,7 +61,6 @@ Public Sub SetBitmapForScale
 	ZoomPolygonOverlay1.Clear
 	txtScaleCM.Text = ""
 	lblScale.Text = ""
-	pnlToggles.Visible = True
 	lblInstructions.Visible = True
 	CurrentGeoMode = EMPTY_GEO_MODE
 	ScaleLineSet(0)
@@ -75,8 +72,9 @@ Public Sub SetBitmapForScale
 		End If
 	Next
 	If image.ScaleCM = 0 Then
+		pnlToggles.Visible = True
 		EnterGeoMode(tglScale.Tag)
-		SetDisabledModes(Array(tglZones))
+		SetDisabledModes(Array())
 		pnlZones.Visible = False
 		pnlScale.SetVisibleAnimated(500, True)
 		txtX.Text = image.StoredValues.GetDefault("x", 0)
@@ -115,7 +113,9 @@ Private Sub EnterGeoMode(NewMode As GeoMode)
 		TempPolygons.Put(CurrentGeoMode.Name, PolygonsToJson)
 	End If
 	CurrentGeoMode = NewMode
-	NewMode.Button.Checked = True
+	If Initialized(NewMode.Button) Then
+		NewMode.Button.Checked = True
+	End If
 	ZoomPolygonOverlay1.Mode = NewMode.ZoomMode
 	JsonToPolygons(TempPolygons.Get(NewMode.Name))
 	ZoomPolygonOverlay1.Refresh
@@ -137,6 +137,7 @@ End Sub
 Private Sub SetDisabledModes(Buttons As List)
 	DisabledButtons.Clear
 	For Each mode As GeoMode In GeoModes.Values
+		If NotInitialized(mode.Button) Then Continue
 		Dim btn As B4XView = mode.Button
 		If Buttons.IndexOf(btn) > -1 Then
 			DisabledButtons.Add(btn)
@@ -169,9 +170,10 @@ Private Sub PolygonsToJson As List
 End Sub
 
 Private Sub SwitchToZones
-	EnterGeoMode(tglZones.Tag)	
+	EnterGeoMode(GeoModes.Get(GM_ZONES))
 	SetDisabledModes(Array(tglScale, tglCoordinage))
 	pnlScale.Visible = False
+	pnlToggles.Visible = False
 	pnlZones.SetVisibleAnimated(500, True)
 End Sub
 
@@ -268,9 +270,11 @@ Private Sub CreateGeoMode (ZoomMode As Int, Name As String, Button As B4XView) A
 	t1.Initialize
 	t1.ZoomMode = ZoomMode
 	t1.Name = Name
-	t1.Button = Button
 	t1.ClosePolygonWhenLoading = ZoomMode <> ZoomPolygonOverlay1.MODE_POLYGONS
-	Button.Tag = t1
+	If Initialized(Button) Then
+		t1.Button = Button
+		Button.Tag = t1
+	End If
 	GeoModes.Put(t1.Name, t1)
 	Return t1
 End Sub

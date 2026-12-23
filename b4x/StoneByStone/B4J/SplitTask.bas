@@ -20,7 +20,6 @@ Sub Class_Globals
 	Private B4XImageView1 As B4XImageView
 	Private lblExample As B4XView
 	Private xui As XUI
-	Private ModelFolder As String
 	Private lblImageScale As B4XView
 	Private lblSweet2 As B4XView
 	Private lblSweet1 As B4XView
@@ -38,7 +37,7 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 	geo.Initialize
 	mp.SetTextFieldFontSizes(txtScale1)
 	mp.SetTextFieldFontSizes(txtScale2)
-	ModelFolder = File.Combine(mp.AppFolder, "models")
+	Dim ModelFolder As String = mp.PythonSettings.ModelsFolder
 	mp.Models.Clear
 	cmbModels.Items.Clear
 	SweetLabel = CreateMap(txtScale1: lblSweet1, txtScale2: lblSweet2)
@@ -66,8 +65,10 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 		cmbModels.SelectedIndex = cmbModels.Items.IndexOf(StoredModel)
 	Else If Initialized(SelectedModel) And mp.Models.ContainsKey(SelectedModel.Name) Then
 		cmbModels.SelectedIndex = cmbModels.Items.IndexOf(SelectedModel.Name)
+	Else If cmbModels.Items.Size > 0 Then
+		cmbModels.SelectedIndex = 0
 	Else
-		Dim SelectedModel As Model
+		mp.MyLog("Models folder not found. Configure it under Tools > Python Settings.")
 	End If
 	lblImageScale.Text = $"Image scale: $1.4{image.ScaleCM} cm/pixel"$
 End Sub
@@ -169,7 +170,7 @@ Private Sub cmbModels_ValueChanged (Value As Object)
 	Dim m As Model = mp.Models.Get(Value)
 	lblModelDescription.Text = m.Description
 	If m.ExampleImagePath <> "" Then
-		B4XImageView1.Bitmap = xui.LoadBitmap(ModelFolder, m.ExampleImagePath)
+		B4XImageView1.Bitmap = xui.LoadBitmap(mp.PythonSettings.ModelsFolder, m.ExampleImagePath)
 		lblExample.Visible = True
 	Else
 		B4XImageView1.Clear

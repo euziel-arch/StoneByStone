@@ -44,7 +44,7 @@ Public Sub Initialize (Path As String)
 File hash: ${Hash}"$)
 	File.MakeDir(WorkingFolder, "")
 	StoredFilePath = File.Combine(WorkingFolder, Hash & "_reference.txt")
-	StoredValues = CreateMap()
+	StoredValues = CreateMap("version": mp.VersionFloat)
 	If File.Exists(StoredFilePath, "") Then
 		Try
 			StoredValues = File.ReadString(StoredFilePath, "").As(JSON).ToMap

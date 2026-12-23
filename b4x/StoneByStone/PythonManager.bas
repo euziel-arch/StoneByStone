@@ -17,7 +17,8 @@ Sub Class_Globals
 	Public ClosingProgram As Boolean
 	Public RunningTask As Boolean
 	Type InferParams (img As SBSImage, Score As Double, MinSize As List, MaxSize As List, _
-		 TileFolder As List, OutputFile As String, shp As Boolean, min_mrr As Double, min_convex As Double)
+		 TileFolder As List, OutputFile As String, min_mrr As Double, min_convex As Double)
+
 End Sub
 
 'Initializes the object. You can add parameters to this method if needed.
@@ -25,6 +26,7 @@ Public Sub Initialize
 	mp = B4XPages.MainPage
 	CRSData = LOAUtils.CreateEmpty(Array("code", "description"))
 	Py.Initialize
+	
 End Sub
 
 Public Sub Start
@@ -84,7 +86,8 @@ Private Sub AfterPythonConnected
 	mp.MyLog("Connected to python process: " & Version)
 	sbs = Py.ImportModule("sbs_main")
 	config = Py.ImportModule("HU.config")
-	config.GetField("config").SetField("models_folder", File.Combine(mp.AppFolder, "models"))
+	config.GetField("config").SetField("models_folder", mp.PythonSettings.ModelsFolder)
+	mp.MyLog("Models folder: " & mp.PythonSettings.ModelsFolder)
 	pyvips = Py.ImportModule("pyvips")
 	Py.ImportModule("rasterio")
 	Py.ImportModule("pyproj.database")
@@ -180,7 +183,7 @@ Public Sub Infer(Params As InferParams) As ResumableSub
 	args.Add(Params.min_mrr)
 	args.Add("-min_convex")
 	args.Add(Params.min_convex)
-	If Params.shp Then args.Add("-shp")
+	If Params.OutputFile.EndsWith("shp") Then args.Add("-shp")
 	Wait For (RunTask(args, False)) Complete (Result As PyWrapper)
 	If Result.IsSuccess = False Then ThrowException(Result.ErrorMessage)
 	Return Result
