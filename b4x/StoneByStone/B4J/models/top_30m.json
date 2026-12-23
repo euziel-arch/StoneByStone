@@ -8,6 +8,6 @@
 	"min_stone_size_cm2": 225,
 	"max_stone_size_cm2": 100000,
 	"default_score": 0.4,
-	"file": "model_top_30m.pth",
-	"example_image": "model_top_30m.jpg"
+	"file": "top_30m.pth",
+	"example_image": "top_30m.jpg"
 }

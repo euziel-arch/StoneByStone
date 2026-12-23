@@ -284,3 +284,36 @@ summary {
 details[open] summary {
     margin-bottom: 12px;
 }
+
+.site-footer .container {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 20px;
+}
+
+.site-footer a:last-child {
+    margin-left: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 12px;
+    border: 1px solid #ddd;
+    text-align: center;
+    vertical-align: middle;
+}
+
+th {
+    background-color: #f0f0f0;
+}
+.model-image {
+    width: 200px;
+    max-width: 100%;
+    display: block;
+    margin: 0 auto;
+}

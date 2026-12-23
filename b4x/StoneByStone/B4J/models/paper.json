@@ -1,0 +1,13 @@
+{
+	"name": "paper",
+	"description": "Detects stones in drawn plans. GSD ~0.5",
+	"scale": 0.5,
+	"tile_size": 800,
+	"tile_stride": 600,
+	"max_overlap": 0.7,
+	"min_stone_size_cm2": 100,
+	"max_stone_size_cm2": 10000,
+	"default_score": 0.4,
+	"file": "paper.pth",
+	"example_image": "paper.jpg"
+}

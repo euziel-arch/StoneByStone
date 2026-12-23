@@ -34,6 +34,8 @@ Public Sub ViewDetection (TilesFolder As String, ShapeFile As String)
 	UpdateState
 	ZoomPolygon.SetBitmap(TilesFolder, mp.Image.ScaledImage)
 	ZoomPolygon.Mode = ZoomPolygon.MODE_POLYGONS
+	ZoomPolygon.OnlyOverlay = False
+	UpdateOverlayState
 	mp.ShowIndeterminateProgress
 	TilesMeta = File.ReadString(TilesFolder, "tile.json").As(JSON).ToList.Get(0)
 	Dim ZoomScale As Double = TilesMeta.Get("target_scale")

@@ -39,7 +39,7 @@
         <section id="updates">
 		 <h2>Updates</h2>
 		 <ul>
-		 <li>2026-12-23: v0.92 released</li>
+		 <li>2026-12-23: v0.92 (beta) released</li>
 		 </ul>
 		</section>
         <section id="background">
@@ -51,7 +51,7 @@
 		</p><p>
 			The research is conducted by Dr. Yitzchak Jaffe (supervisor) and Erel Uziel (PhD student) at the School of Archaeology and Maritime Cultures, University of Haifa, Israel, in collaboration with other researchers, including Prof. Zohar, Prof. Avni, and Prof. Bar-Oz from the University of Haifa, and Prof. Feinman from the Field Museum in Chicago.
 		</p><p>
-			<b>StoneByStone</b> is an open-source software platform developed as part of this research, designed to make automated stone detection, mapping, and analysis accessible to archaeologists. It supports both georeferenced and non-georeferenced imagery, enabling researchers to generate, visualize, edit, and export stone-level data for further analysis. We encourage archaeologists to try the software with their own datasets, explore its potential for their research or documentation tasks, and share their feedback.
+			<b>StoneByStone</b> is an <a href="https://github.com/euziel-arch/StoneByStone">open-source software</a> platform developed as part of this research, designed to make automated stone detection, mapping, and analysis accessible to archaeologists. It supports both georeferenced and non-georeferenced imagery, enabling researchers to generate, visualize, edit, and export stone-level data for further analysis. We encourage archaeologists to try the software with their own datasets, explore its potential for their research or documentation tasks, and share their feedback.
 		</p>
 			<figure>
 				<img src="9_boxes.jpg" alt="Stone detection in various sites.">
@@ -123,6 +123,13 @@
 				<source src="https://files.stonebystone.net/sbs_video.mp4"
 						type="video/mp4">
 			</video>
+<details>
+    <summary>Non-Georeferenced Paper Plan Video Example</summary>
+	<video controls preload="none" poster="paper_plan_preview.jpg" style="width: 100%;">
+				<source src="https://files.stonebystone.net/paper_plan.mp4"
+						type="video/mp4">
+			</video>
+	</details>
 		   <h3>Requirements</h3>
 		  SBS runs on Windows, macOS, and Linux. The current beta release is limited to Windows; contact us for installation instructions for other platforms.
 A powerful computer with at least 32 GB of RAM is recommended. For larger sites, a CUDA-compatible NVIDIA GPU is recommended.
@@ -183,7 +190,7 @@ SBS supports multi-scale tile splitting for such cases.
 <p>
 If the image scale is smaller than the model scale, using multiple tile scales
 can improve the detection of smaller stones. For example, if the model scale is
-0.2 (model_top_10m) and the image scale is 0.1, you can set Scale 1 to 0.1
+0.2 (top_10m) and the image scale is 0.1, you can set Scale 1 to 0.1
 and Scale 2 to 0.2.
 During the detection step, set the stone size limits for Scale 1 to 50–200 cm²
 and for Scale 2 to 200–4000 cm².
@@ -195,7 +202,7 @@ Another case where using a different scale can be beneficial is when detecting r
 
 <h3>Models</h3>
 <p>
-    The package includes the <code>model_top_30m</code> model, which is suitable
+    The package includes the <code>top_30m</code> model, which is suitable
     for large sites documented using drone imagery acquired at an altitude
     of approximately 25 m, with a ground sampling distance (GSD) of 0.7 cm/pixel.
 </p>
@@ -203,13 +210,80 @@ Another case where using a different scale can be beneficial is when detecting r
     Additional models can be downloaded below. Extract the ZIP files
     into the <code>models</code> folder.
 </p>
-<ul>
-    <li>
-        <a href="https://files.stonebystone.net/model_top_10m.zip"><b><code>model_top_10m</code></b></a>
-        – Designed for drone imagery acquired at an altitude of 10 m,
-        with a GSD of approximately 0.2 cm/pixel. Suitable for smaller sites and excavations.
-    </li>
-</ul>
+<table>
+    <thead>
+	 <colgroup>
+        <col style="width: 15%;">
+        <col style="width: 10%;">
+        <col style="width: 40%;">
+        <col style="width: 35%;">
+    </colgroup>
+        <tr>
+            <th>Name</th>
+			<th>Scale (cm/pixel)</th>
+            <th>Description</th>
+            <th>Image</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+                <a href="https://files.stonebystone.net/top_10m.zip">
+                    <b><code>top_10m</code></b>
+                </a>
+            </td>
+			<td>0.2</td>
+            <td>
+               Detects stones in drone-derived orthomosaics from flights at ~10m above ground. Suitable for smaller sites and excavations.
+            </td>
+            <td>
+                <img src="top_10m.jpg" alt="Stone detection example" class="model-image">
+            </td>
+        </tr>
+		 <tr>
+            <td>
+                <a href="https://files.stonebystone.net/top_30m.zip">
+                    <b><code>top_30m</code></b>
+                </a>
+            </td>
+			<td>0.7</td>
+            <td>
+                Detects stones in drone-derived orthomosaics from flights at 25–30 m above ground. Included in SBS package.
+            </td>
+            <td>
+                <img src="top_30m.jpg" alt="Stone detection example" class="model-image">
+            </td>
+        </tr>
+		 <tr>
+            <td>
+                <a href="https://files.stonebystone.net/stone_wall.zip">
+                    <b><code>stone_wall</code></b>
+                </a>
+            </td>
+			<td>0.3</td>
+            <td>
+                Detects stones in standing walls.
+            </td>
+            <td>
+                <img src="stone_wall.jpg" alt="Stone detection example" class="model-image">
+            </td>
+        </tr>
+		<tr>
+            <td>
+                <a href="https://files.stonebystone.net/paper.zip">
+                    <b><code>paper</code></b>
+                </a>
+            </td>
+			<td>0.5</td>
+            <td>
+                Detects stones in paper plans.
+            </td>
+            <td>
+                <img src="paper.jpg" alt="Stone detection example"  class="model-image">
+            </td>
+        </tr>
+    </tbody>
+</table><br/>
 <h3>Tips</h3>
 <ul>
     <li>You can restart the process by clicking the "Reload" button next to
@@ -233,7 +307,10 @@ Another case where using a different scale can be beneficial is when detecting r
 
     <footer class="site-footer">
         <div class="container">
-            <p>Stone by Stone</p>
+			<a href="https://github.com/euziel-arch/StoneByStone" target="_blank" rel="noopener" aria-label="GitHub repository">
+    <img src="https://cdn.simpleicons.org/github" alt="" width="40" height="40"
+         style="vertical-align: middle;">
+</a>
             <a href="#top">Back to top ↑</a>
         </div>
     </footer>

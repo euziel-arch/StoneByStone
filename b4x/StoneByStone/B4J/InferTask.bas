@@ -140,7 +140,7 @@ Private Sub Detect (OutputFile As String)
 	Dim score As Double = barScore.Value / 100
 	Dim Params As InferParams
 	Params.img = image
-	Params.Score = score
+	Params.Score = iif(score = 0, 0.01, score)
 	Params.MinSize = loa.GetColumn("min_size")
 	Params.MaxSize = loa.GetColumn("max_size")
 	Params.TileFolder = loa.GetColumn("tiles")

@@ -1,5 +1,5 @@
 ﻿B4J=true
-Group=Default Group
+Group=Map
 ModulesStructureVersion=1
 Type=Class
 Version=8.45

@@ -1,5 +1,5 @@
 ﻿B4J=true
-Group=Default Group
+Group=Map
 ModulesStructureVersion=1
 Type=Class
 Version=10.7
@@ -17,7 +17,7 @@ Public Sub Initialize (Zoom As ZoomPolygonOverlay)
 	Tree.Initialize(2)
 	Selected.Initialize
 	Q(0) = 0
-	Q(100) = 10000
+	Q(100) = 0x7fffffff
 End Sub
 
 Public Sub AddPolygon(Polygon As POPolygon)

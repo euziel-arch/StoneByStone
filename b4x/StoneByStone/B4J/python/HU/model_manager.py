@@ -271,11 +271,13 @@ class ModelManager:
 
             pbar.set_postfix(detected=f"{total}")
         res.polygons = pd.concat(frames)
+        invalid = ~res.polygons.geometry.is_valid
+        print(f"Invalid geometries: {invalid.sum()}")
+        res.polygons = res.polygons[~invalid]
         res.polygons.reset_index(inplace=True, drop=True)
         if params.max_overlap > 0:
             s = len(res.polygons)
             res.polygons = self.remove_overlapping_shapes(res.polygons, params.max_overlap)
-            print("removed because global overlapping:", (s - len(res.polygons)))
         # noinspection PyTypeChecker
         res.polygons = self.add_meta_to_polygons(res.polygons)
         config.logger.info(f"{len(res.polygons)} {params.shape_name()}s were detected")

@@ -41,6 +41,7 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 	mp.Models.Clear
 	cmbModels.Items.Clear
 	SweetLabel = CreateMap(txtScale1: lblSweet1, txtScale2: lblSweet2)
+	Dim IndexOf30M As Int
 	For Each JsonFile As String In B4XFileUtils.ListFilesPlus(ModelFolder, False, Array(".json"))
 		Dim data As Map = File.ReadString(JsonFile, "").As(JSON).ToMap
 		Dim m As Model
@@ -51,6 +52,7 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 		m.MaxStoneSize = data.Get("max_stone_size_cm2")
 		m.MinStoneSize = data.Get("min_stone_size_cm2")
 		m.Name = data.Get("name")
+		If m.Name = "top_30m" Then IndexOf30M = cmbModels.Items.Size
 		m.Path = File.Combine(ModelFolder, data.Get("file"))
 		m.Scale = data.Get("scale")
 		m.TileStride = data.Get("tile_stride")
@@ -66,7 +68,7 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 	Else If Initialized(SelectedModel) And mp.Models.ContainsKey(SelectedModel.Name) Then
 		cmbModels.SelectedIndex = cmbModels.Items.IndexOf(SelectedModel.Name)
 	Else If cmbModels.Items.Size > 0 Then
-		cmbModels.SelectedIndex = 0
+		cmbModels.SelectedIndex = IndexOf30M
 	Else
 		mp.MyLog("Models folder not found. Configure it under Tools > Python Settings.")
 	End If
@@ -150,7 +152,7 @@ Private Sub CalcPyramidScales (TargetScale As Double, FullWidth As Long, FullHei
 	Dim scales As List = B4XCollections.CreateList
 	scales.Add(TargetScale)
 	Dim ScaledSize As Long = (2500).as(Long) * 2500
-	Do While ScaledSize < FullHeight * FullWidth
+	Do While ScaledSize < FullHeight * FullWidth Or scales.Size = 1
 		ScaledSize = ScaledSize * 16
 		TargetScale = TargetScale * 4
 		scales.Add(TargetScale)

@@ -1,0 +1,13 @@
+{
+	"name": "stone_wall",
+	"description": "Detects stones in standing walls. GSD: ~0.3 cm/pixel.",
+	"scale": 0.3,
+	"tile_size": 800,
+	"tile_stride": 600,
+	"max_overlap": 0.3,
+	"min_stone_size_cm2": 200,
+	"max_stone_size_cm2": 4000,
+	"default_score": 0.4,
+	"file": "stone_wall.pth",
+	"example_image": "stone_wall.jpg"
+}

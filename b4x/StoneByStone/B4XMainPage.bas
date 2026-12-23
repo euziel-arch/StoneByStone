@@ -48,8 +48,8 @@ Public Sub Class_Globals
 	Public PythonSettings As PythonSettings 'ignore
 	Public AppFolder As String
 	Public pnlImageFile As B4XView
-	Public VersionFloat As Float = 0.92
-	Public VersionString As String = "0.92 BETA"
+	Public VersionFloat As Float = 0.93
+	Public VersionString As String = "0.93 BETA"
 	Public DDD As DDD
 	Private fx As JFX
 End Sub
@@ -95,7 +95,7 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	PythonManager.Start
 	MenuItems.Initialize
 	CollectMenuItems(MenuBar1.Menus)
-	txtImageFileDD.Initialize(txtImageFile, Array("jpg", "png", "tif", "tiff"), "txtImageFileDD")
+	txtImageFileDD.Initialize(txtImageFile, Array("jpg", "png", "tif", "tiff", "jpeg"), "txtImageFileDD")
 	SplitTask.Initialize
 	InferTask.Initialize
 	ViewEditManager.Initialize

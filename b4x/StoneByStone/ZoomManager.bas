@@ -72,6 +72,10 @@ Public Sub SetBitmapForScale
 		End If
 	Next
 	If image.ScaleCM = 0 Then
+		Dim Coordinate As List = TempPolygons.Get(GM_COORDINATE)
+		If Coordinate.Size = 0 Then
+			Coordinate.Add(B4XCollections.CreateList(Array(CreateMap("x": mp.Image.ScaledImage.Width / 2, "y": mp.Image.ScaledImage.Height / 2))))
+		End If
 		pnlToggles.Visible = True
 		EnterGeoMode(tglScale.Tag)
 		SetDisabledModes(Array())
@@ -80,8 +84,6 @@ Public Sub SetBitmapForScale
 		txtX.Text = image.StoredValues.GetDefault("x", 0)
 		txtY.Text = image.StoredValues.GetDefault("y", 0)
 		txtScaleCM.Text = image.StoredValues.GetDefault("scale_cm", "")
-		
-		Log(tglScale.Checked & " " & tglScale.Enabled)
 		btnCRS.Tag = image.StoredValues.GetDefault("epsg_code", 0)
 		If btnCRS.Tag > 0 Then
 			btnCRS.Text = mp.PythonManager.CrsCodeToDescription(btnCRS.Tag)
