@@ -78,7 +78,7 @@ Public Sub ScaledImagePath As String
 End Sub
 
 Public Sub getCRS As String
-	If Valid = False Then ThrowException("Invalid image")
+	If Valid = False Or EPSG_Code = 0 Then ThrowException("CRS not set")
 	Return "EPSG:" & EPSG_Code
 End Sub
 

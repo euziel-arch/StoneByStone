@@ -56,7 +56,7 @@ End Sub
 
 Public Sub SetEnabled(e As Boolean)
 	For Each menu As MenuItem In mFilesMenu.MenuItems
-		If menu.Tag = RecentFileTag Then menu.Enabled = e
+		If Initialized(menu.Tag) And menu.Tag = RecentFileTag Then menu.Enabled = e
 	Next
 End Sub
 

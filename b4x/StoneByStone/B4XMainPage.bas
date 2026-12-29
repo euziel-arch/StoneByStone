@@ -27,7 +27,7 @@ Public Sub Class_Globals
 	Public PythonManager As PythonManager 'ignore
 	Type Model (Path As String, Name As String, Description As String, Scale As Double, _
 		MinStoneSize As Int, MaxStoneSize As Int, DefaultScore As Double, JsonFile As String, TileStride As Int, _
-		ExampleImagePath As String)
+		ExampleImagePath As String, Version As Float)
 	Public Image As SBSImage
 	Private fcImage As FileChooser
 	Private BasePanel As B4XView
@@ -48,14 +48,13 @@ Public Sub Class_Globals
 	Public PythonSettings As PythonSettings 'ignore
 	Public AppFolder As String
 	Public pnlImageFile As B4XView
-	Public VersionFloat As Float = 0.93
-	Public VersionString As String = "0.93 BETA"
+	Public VersionFloat As Float = 0.94
+	Public VersionString As String = "0.94 BETA"
 	Public DDD As DDD
 	Private fx As JFX
 End Sub
 
 Public Sub Initialize
-
 End Sub
 
 'This event will be called once, before the page becomes visible.
@@ -92,6 +91,7 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	Dialog.BorderColor = xui.Color_Gray
 	Dialog.ButtonsTextColor = 0xFF007DC3
 	Dialog.BodyTextColor = 0xFF606060
+	SetKeyboardHandling
 	PythonManager.Start
 	MenuItems.Initialize
 	CollectMenuItems(MenuBar1.Menus)
@@ -382,4 +382,32 @@ Private Sub lblMoreInformation_MouseClicked (EventData As MouseEvent)
 	EventData.Consume
 	Dim fx As JFX
 	fx.ShowExternalDocument("https://stonebystone.net")
+End Sub
+
+Private Sub SetKeyboardHandling
+	Dim Scene As JavaObject = Root.As(JavaObject).RunMethod("getScene")
+	Dim Window As JavaObject = Scene.RunMethod("getWindow")
+	Dim KeyEvent As JavaObject
+	KeyEvent.InitializeStatic("javafx.scene.input.KeyEvent")
+	Dim Handler As Object = Window.CreateEvent("javafx.event.EventHandler", "WindowKey", Null)
+	Window.RunMethod("addEventFilter", Array(KeyEvent.GetField("KEY_PRESSED"), Handler))
+	Window.RunMethod("addEventFilter", Array(KeyEvent.GetField("KEY_RELEASED"), Handler))
+End Sub
+
+Private Sub WindowKey_Event (MethodName As String, Args() As Object) As Object
+	If Dialog.Visible Then
+		Dim e As Event = Args(0)
+		Dim KeyCode As JavaObject = e.As(JavaObject).RunMethod("getCode")
+		Dim EventType As String = e.As(JavaObject).RunMethod("getEventType")
+		Dim KeyName As String = KeyCode.RunMethod("name")
+		If KeyName = "ESCAPE" Then
+			If EventType = "KEY_PRESSED" Then
+				Dialog.Close(xui.DialogResponse_Cancel)
+			End If
+			e.Consume
+		Else If KeyName = "ALT" Or e.As(JavaObject).RunMethod("isAltDown") Or KeyCode.RunMethod("isFunctionKey") Then
+			e.Consume
+		End If
+	End If
+	Return Null
 End Sub

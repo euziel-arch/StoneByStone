@@ -7,7 +7,8 @@
 	"max_overlap": 0.7,
 	"min_stone_size_cm2": 100,
 	"max_stone_size_cm2": 10000,
-	"default_score": 0.4,
+	"default_score": 0.1,
 	"file": "paper.pth",
-	"example_image": "paper.jpg"
+	"example_image": "paper.jpg",
+	"version": 1.00
 }

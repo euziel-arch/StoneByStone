@@ -9,5 +9,6 @@
 	"max_stone_size_cm2": 4000,
 	"default_score": 0.4,
 	"file": "top_10m.pth",
-	"example_image": "top_10m.jpg"
+	"example_image": "top_10m.jpg",
+	"version": 1.00
 }

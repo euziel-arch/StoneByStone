@@ -84,7 +84,7 @@ Public Sub SetBitmapForScale
 		txtX.Text = image.StoredValues.GetDefault("x", 0)
 		txtY.Text = image.StoredValues.GetDefault("y", 0)
 		txtScaleCM.Text = image.StoredValues.GetDefault("scale_cm", "")
-		btnCRS.Tag = image.StoredValues.GetDefault("epsg_code", 0)
+		btnCRS.Tag = image.StoredValues.GetDefault("epsg_code", 0) 'constant used in ViewEditManager
 		If btnCRS.Tag > 0 Then
 			btnCRS.Text = mp.PythonManager.CrsCodeToDescription(btnCRS.Tag)
 		Else
@@ -192,10 +192,15 @@ Public Sub PointSet
 End Sub
 
 Public Sub TooManyPolygonsStateChanges
-	mp.ViewEditManager.lblTooMany.Visible = ZoomPolygonOverlay1.TooManyShapes
 End Sub
 
 Private Sub btnApprove_Click
+	If btnCRS.Tag <= 0 Then
+		Wait For (mp.Dialog.Show("Select a CRS. If the geographic location is not important, you can use an arbitrary CRS.", "OK")) Complete (Unused As Int)
+		EnterGeoMode(GeoModes.Get(GM_COORDINATE))
+		btnCRS_Click
+		Return
+	End If
 	Dim scale As Double = CalcScale
 	mp.MyLog($"Scale set to $1.3{scale} cm/pixel"$)
 	Dim Image As SBSImage = mp.Image
@@ -232,7 +237,7 @@ Private Sub CalcScale As Double
 	Dim scale As Double
 	Dim enabled As Boolean = True
 	If ScaledLengthPixels > 0 And IsNumber(txtScaleCM.Text) And txtScaleCM.Text > 0 _
-		And IsNumber(txtX.Text) And IsNumber(txtY.Text) And btnCRS.Tag > 0 Then
+		And IsNumber(txtX.Text) And IsNumber(txtY.Text) Then
 		Dim scale As Double = txtScaleCM.Text / ScaledLengthPixels
 		lblScale.Text = $"scale: $1.2{scale}"$
 	Else

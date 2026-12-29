@@ -9,5 +9,6 @@
 	"max_stone_size_cm2": 4000,
 	"default_score": 0.4,
 	"file": "stone_wall.pth",
-	"example_image": "stone_wall.jpg"
+	"example_image": "stone_wall.jpg",
+	"version": 1.00
 }

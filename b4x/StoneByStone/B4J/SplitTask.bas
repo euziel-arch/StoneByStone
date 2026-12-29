@@ -57,6 +57,7 @@ Public Sub EnterSplitTask (BasePanel As B4XView)
 		m.Scale = data.Get("scale")
 		m.TileStride = data.Get("tile_stride")
 		m.ExampleImagePath = data.GetDefault("example_image", "")
+		m.Version = data.GetDefault("version", 1)
 		mp.Models.Put(m.Name, m)
 		cmbModels.Items.Add(m.Name)
 	Next
@@ -134,8 +135,8 @@ Private Sub Split
 		End If
 		B4XFileUtils.DeleteFolder(folder, False)
 		File.WriteString(folder, "zones.geojson", ZonesJson)
-		Dim ScaledWidth As Int = Min(image.ImageWidth, image.ImageWidth * image.ScaleCM / image.DetectionScale1)
-		Dim ScaledHeight As Int = Min(image.ImageHeight, image.ImageHeight * image.ScaleCM / image.DetectionScale1)
+		Dim ScaledWidth As Int = Max(image.ImageWidth, image.ImageWidth * image.ScaleCM / image.DetectionScale1)
+		Dim ScaledHeight As Int = Max(image.ImageHeight, image.ImageHeight * image.ScaleCM / image.DetectionScale1)
 		Dim scales As List = CalcPyramidScales(DetectionScale, ScaledWidth, ScaledHeight)
 		Wait For (mp.PythonManager.SplitTile(image, scales)) Complete (Result As PyWrapper)
 		If Result.IsSuccess Then
@@ -152,7 +153,7 @@ Private Sub CalcPyramidScales (TargetScale As Double, FullWidth As Long, FullHei
 	Dim scales As List = B4XCollections.CreateList
 	scales.Add(TargetScale)
 	Dim ScaledSize As Long = (2500).as(Long) * 2500
-	Do While ScaledSize < FullHeight * FullWidth Or scales.Size = 1
+	Do While ScaledSize < FullHeight * FullWidth
 		ScaledSize = ScaledSize * 16
 		TargetScale = TargetScale * 4
 		scales.Add(TargetScale)
@@ -181,6 +182,7 @@ Private Sub cmbModels_ValueChanged (Value As Object)
 	SelectedModel = m
 	Dim r As Double = SelectedModel.Scale / image.ScaleCM
 	txtScale1.Text =  $"$1.3{IIf(r < 1.2 And r > 0.8, image.ScaleCM, SelectedModel.Scale}"$)
+	mp.MyLog($"Model: ${SelectedModel.Name}, version: ${NumberFormat2(SelectedModel.Version, 1, 2, 2, False)}"$)
 	UpdateState
 End Sub
 

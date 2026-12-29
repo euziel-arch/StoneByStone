@@ -13,10 +13,10 @@ Sub Class_Globals
 	Private btnReload As B4XView
 	Private btnSave As B4XView
 	Private xui As XUI
-	Public lblTooMany As B4XView
 	Private TilesMeta As Map
 	Private btnShowGround As B4XView
 	Public LoadedShapeFileSuccess As Boolean
+	Private lblName As B4XView
 End Sub
 
 Public Sub Initialize
@@ -37,6 +37,7 @@ Public Sub ViewDetection (TilesFolder As String, ShapeFile As String)
 	ZoomPolygon.OnlyOverlay = False
 	UpdateOverlayState
 	mp.ShowIndeterminateProgress
+	lblName.Text = B4XFileUtils.NameWithoutExtension(ShapeFile)
 	TilesMeta = File.ReadString(TilesFolder, "tile.json").As(JSON).ToList.Get(0)
 	Dim ZoomScale As Double = TilesMeta.Get("target_scale")
 	Dim res As PyWrapper = mp.PythonManager.LoadShapeFile(ShapeFile, TilesMeta.Get("top_left_utm_y"), TilesMeta.Get("top_left_utm_x") , ZoomScale)
@@ -64,6 +65,7 @@ Private Sub Save
 	Dim o() As Object = EncodePolygons(ZoomPolygon.shapes.Tree.AllEntries)
 	mp.ShowIndeterminateProgress
 	Dim ShapeFile As String = mp.Image.PreviousDetectionMeta.Get("shape_file")
+	If mp.Image.EPSG_Code = 0 Then mp.Image.EPSG_Code = mp.Image.StoredValues.GetDefault("epsg_code", 0)
 	Dim res As PyWrapper = mp.PythonManager.SaveShapeFile(ShapeFile, TilesMeta.Get("top_left_utm_y"), TilesMeta.Get("top_left_utm_x"), _
 		TilesMeta.Get("target_scale"), _
 		o(0), o(1), mp.Image.CRS, mp.Image.PreviousDetectionMeta.Get("model"))
