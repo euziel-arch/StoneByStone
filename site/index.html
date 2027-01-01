@@ -39,7 +39,7 @@
         <section id="updates">
 		 <h2>Updates</h2>
 		 <ul>
-		 <li>2026-12-24: v0.94 (beta) released</li>
+		 <li>2027-01-01: v0.96 (beta) released, with support for Windows, Mac and Linux</li>
 		 </ul>
 		</section>
         <section id="background">
@@ -131,32 +131,78 @@
 			</video>
 	</details>
 		   <h3>Requirements</h3>
-		  SBS runs on Windows, macOS, and Linux. The current beta release is limited to Windows; contact us for installation instructions for other platforms.
+		 SBS runs on Windows (x64), macOS (Apple Silicon), and Linux (x64).
 A powerful computer with at least 32 GB of RAM is recommended. For larger sites, a CUDA-compatible NVIDIA GPU is recommended.
 SBS requires Python. See the setup instructions below. Administrator privileges are not required.
 		   <h3 id="setup">Download + Setup</h3>
-	<details open>
+<details open>
     <summary>Windows</summary>
     <ol>
-        <li>Download and extract <a href="https://files.stonebystone.net/StoneByStone_windows_0.94.zip">StoneByStone</a>.<br>
-        <li>Download and extract <a href="https://github.com/winpython/winpython/releases/download/2026-04/WinPython64-3.14.10.0dot.zip">WinPython</a> (dot version).</li>
-        <li>Run StoneByStone.exe.</li>
-        <li>In StoneByStone, set the Python executable path by selecting <code>python.exe</code> from the extracted WinPython folder.</li>
-        <li>Select <b>Tools → Python Shell</b>.</li>
-        <li>Install PyTorch:
+        <li>Download and extract <a href="https://files.stonebystone.net/StoneByStone_windows_0.96.zip">StoneByStone</a>.</li>
+        <li>Download and extract one of the following packages. Use <a href="https://www.7-zip.org/">7-Zip</a> to extract the preconfigured packages (.7z):
             <ul>
-                <li>If you have a CUDA-compatible GPU, follow the
-                    <a href="https://pytorch.org/get-started/locally/">PyTorch installation instructions</a>.
-                </li>
-                <li>Otherwise, run the following command:<br>
-                    <code>pip install torch torchvision</code>
-                </li>
+                <li><b>Without an NVIDIA GPU:</b> <a href="https://files.stonebystone.net/sbs_python_cpu.7z">WinPython with all required libraries preinstalled (CPU)</a>.</li>
+                <li><b>With a compatible NVIDIA GPU:</b> <a href="https://files.stonebystone.net/sbs_python_cuda.7z">WinPython with all required libraries preinstalled (CUDA 13.2)</a>.</li>
+                <li><b>For custom configurations:</b> <a href="https://github.com/winpython/winpython/releases/download/2026-04/WinPython64-3.14.10.0dot.zip">WinPython</a> (dot version, without additional libraries).</li>
             </ul>
         </li>
-        <li>To install the remaining dependencies, click the refresh button in SBS and follow the instructions.</li>
+        <li>Run <code>StoneByStone.exe</code>.</li>
+        <li>In StoneByStone, set the Python executable path by selecting <code>python.exe</code> from the extracted WinPython folder. It will be inside a folder named <code>python</code>.</li>
+        <li>Click the refresh button in StoneByStone and follow the instructions to install any missing dependencies.</li>
+    </ol>
+</details>
+<details>
+    <summary>macOS</summary>
+    <ol>
+        <li>Download and extract <a href="https://files.stonebystone.net/sbs_mac_0.96.tar.gz">StoneByStone</a>.</li>
+        <li>Open a terminal in the extracted <code>sbs_mac</code> folder.</li>
+        <li>Run <code>python3 --version</code> to check the installed Python version. It should be 3.12–3.14.</li>
+        <li>Create a Python virtual environment:
+            <pre><code>python3 -m venv --copies sbs_python</code></pre>
+        </li>
+        <li>Install the required Python packages:
+            <pre><code>./sbs_python/bin/python -m pip install -r py_code/requirements.txt</code></pre>
+        </li>
+		<li>Launch StoneByStone from the terminal:
+		<pre><code>bash start.command</code></pre>
+		Alternatively, remove the macOS quarantine attribute from the launch script:
+		<pre><code>xattr -d com.apple.quarantine start.command</code></pre>
+		You can then launch StoneByStone by double-clicking <code>start.command</code> in Finder.
+		</li>
+        <li>In StoneByStone, set the Python executable path by selecting <code>python</code> from the <code>sbs_python/bin</code> folder.</li>
+    </ol>
+</details>
+<details>
+    <summary>Linux</summary>
+    <ol>
+        <li>Download and extract <a href="https://files.stonebystone.net/sbs_linux_0.96.tar.gz">StoneByStone</a>.</li>
+        <li>Open a terminal in the extracted <code>sbs_linux</code> folder.</li>
+        <li>Run <code>python3 --version</code> to check the installed Python version. It should be 3.12–3.14.</li>
+        <li>Create a Python virtual environment:
+            <pre><code>python3 -m venv --copies sbs_python</code></pre>
+            If the command fails because the venv module is missing, install it (Ubuntu / Debian):
+            <pre><code>sudo apt install python3-venv</code></pre>
+        </li>
+        <li>Install the required Python packages:
+            <pre><code>./sbs_python/bin/python -m pip install -r py_code/requirements.txt</code></pre>
+        </li>
+        <li>Launch StoneByStone:
+            <pre><code>./start.sh</code></pre>
+            Alternatively, right-click <code>start.sh</code> in the file manager and select "Run as a Program".
+        </li>
+        <li>In StoneByStone, set the Python executable path by selecting <code>python</code> from the <code>sbs_python/bin</code> folder.</li>
     </ol>
 </details>
 
+<h3>Troubleshooting</h3>
+<p>
+    StoneByStone is currently in beta, so some issues are expected. Please contact
+    <a href="mailto:euziel@humanities.haifa.ac.il">Erel Uziel</a> if you encounter any errors.
+</p>
+<p>
+    The first time you run a detection, PyTorch automatically downloads a base model.
+    If the download fails, try running the detection again.
+</p>
 
 <h3>Scale</h3>
 <p>
@@ -235,7 +281,7 @@ Another case where using a different scale can be beneficial is when detecting r
             </td>
 			<td>0.2</td>
             <td>
-               Detects stones in drone-derived orthomosaics from flights at ~10m above ground. Suitable for smaller sites and excavations.
+               Detects stones in drone-derived orthomosaics from flights at ~10 m above ground. Suitable for smaller sites and excavations.
             </td>
             <td>
                 <img src="top_10m.jpg" alt="Stone detection example" class="model-image">
@@ -318,6 +364,28 @@ being overwritten during software updates.</li>
             <a href="#top">Back to top ↑</a>
         </div>
     </footer>
+<script>
+document.querySelectorAll("pre > code").forEach(code => {
+    const pre = code.parentElement;
 
+    const wrapper = document.createElement("div");
+    wrapper.className = "code-wrapper";
+    pre.before(wrapper);
+    wrapper.appendChild(pre);
+
+    const button = document.createElement("button");
+    button.className = "copy-button";
+    button.type = "button";
+    button.textContent = "Copy";
+
+    wrapper.appendChild(button);
+
+    button.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(code.textContent.trim());
+        button.textContent = "Copied!";
+        setTimeout(() => button.textContent = "Copy", 1500);
+    });
+});
+</script>
 </body>
 </html>

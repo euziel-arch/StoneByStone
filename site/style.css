@@ -11,6 +11,31 @@
     --font: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
+.code-wrapper {
+    position: relative;
+}
+
+.code-wrapper pre {
+    padding-right: 80px;
+    overflow-x: auto;
+}
+
+.copy-button {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 4px 10px;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    background: #fff;
+    color: #333;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.copy-button:hover {
+    background: #eee;
+}
 
 /* ===== General layout ===== */
 * {

@@ -140,7 +140,7 @@ Private Sub Detect (OutputFile As String)
 	Dim score As Double = barScore.Value / 100
 	Dim Params As InferParams
 	Params.img = image
-	Params.Score = iif(score = 0, 0.01, score)
+	Params.Score = IIf(score = 0, 0.01, score)
 	Params.MinSize = loa.GetColumn("min_size")
 	Params.MaxSize = loa.GetColumn("max_size")
 	Params.TileFolder = loa.GetColumn("tiles")
@@ -155,6 +155,7 @@ Private Sub Detect (OutputFile As String)
 		End If
 	End If
 	Dim rs As Object = mp.PythonManager.Infer(Params)
+	Dim n As Long = DateTime.Now
 	Wait For (rs) Complete (Result As PyWrapper)
 	If Result.IsSuccess Then
 		image.StoredValues.Put("previous_detection", _
@@ -169,6 +170,7 @@ Private Sub Detect (OutputFile As String)
 			Dim cvx As String = IIf(ScaleMap.Get("low_convex") > 5, " Removed because of low convex: " & ScaleMap.Get("low_convex") & ".", "")
 			mp.MyLog($"Scale: ${scale} - Detected: ${ScaleMap.Get("detected")}.${mrr}${cvx}"$)
 		Next
+		mp.MyLog($"Detection completed. Took: $1.0{(DateTime.Now - n) / 1000} seconds"$)
 		mp.MyLog("File saved: " & Params.OutputFile)
 	End If
 End Sub

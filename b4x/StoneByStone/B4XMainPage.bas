@@ -9,7 +9,6 @@ Version=9.85
 'Create a local Python runtime:   ide://run?File=%WINDIR%\System32\Robocopy.exe&args=%B4X%\libraries\Python&args=Python&args=/E
 'Open local Python shell: ide://run?File=%PROJECT%\Objects\Python\WinPython+Command+Prompt.exe
 'Open global Python shell - make sure to set the path under Tools - Configure Paths. Do not update the internal package.
-'ide://run?File=%B4J_PYTHON%\..\WinPython+Command+Prompt.exe
 #IgnoreWarnings: 30
 Public Sub Class_Globals
 	Private Root As B4XView
@@ -48,8 +47,8 @@ Public Sub Class_Globals
 	Public PythonSettings As PythonSettings 'ignore
 	Public AppFolder As String
 	Public pnlImageFile As B4XView
-	Public VersionFloat As Float = 0.94
-	Public VersionString As String = "0.94 BETA"
+	Public VersionFloat As Float = 0.96
+	Public VersionString As String = "0.96 BETA"
 	Public DDD As DDD
 	Private fx As JFX
 End Sub
@@ -64,6 +63,7 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	DDD.Initialize
 	xui.RegisterDesignerClass(DDD)
 	AppFolder = B4XFileUtils.Parent(B4XFileUtils.RealPath(File.DirApp))
+	Log("AppFolder: " & AppFolder)
 	If File.Exists(xui.DefaultFolder, "settings.txt") Then
 		Settings = File.ReadString(xui.DefaultFolder, "settings.txt").As(JSON).ToMap
 	End If
@@ -99,6 +99,7 @@ Public Sub B4XPage_Created (Root1 As B4XView)
 	SplitTask.Initialize
 	InferTask.Initialize
 	ViewEditManager.Initialize
+	MenuItems.Get("python_shell").As(MenuItem).Visible = B4XFileUtils.IsWindows
 	UpdateState
 	ClearLogs
 	Sleep(0)
@@ -179,8 +180,7 @@ Private Sub MenuBar1_Action
 		Case "python_shell"
 			PythonSettings.PythonShell
 		Case "working_folder"
-			Dim fx As JFX
-			fx.ShowExternalDocument(File.GetUri(Image.WorkingFolder, ""))
+			OpenFolder(Image.WorkingFolder)
 		Case "previous_detection"
 			SetContentEmpty
 			ContentMode = CONTENT_PREVIOUS_DETECTION
@@ -200,6 +200,21 @@ End Sub
 Public Sub ClearLogs
 	txtLogs.Text = $"StoneByStone v${VersionString}
 "$
+End Sub
+
+Public Sub OpenFolder (Folder As String)
+	Dim sh As Shell
+	Select B4XFileUtils.DetectOS
+		Case B4XFileUtils.OS_WINDOWS
+			sh.Initialize("", GetEnvironmentVariable("ComSpec", "cmd.exe"), _
+                Array("/d", "/c", "start", QUOTE & QUOTE, "."))
+			sh.WorkingDirectory = Folder
+		Case B4XFileUtils.OS_MAC
+			sh.Initialize("", "/usr/bin/open", Array(Folder))
+		Case Else 'Linux
+			sh.Initialize("", "xdg-open", Array(Folder))
+	End Select
+	sh.Run(-1)
 End Sub
 
 Private Sub ConfigurePython

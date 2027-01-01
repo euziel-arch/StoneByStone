@@ -88,6 +88,9 @@ Private Sub AfterPythonConnected
 	config = Py.ImportModule("HU.config")
 	config.GetField("config").SetField("models_folder", mp.PythonSettings.ModelsFolder)
 	mp.MyLog("Models folder: " & mp.PythonSettings.ModelsFolder)
+	If mp.PythonSettings.ForceCPU Then
+		mp.MyLog("Force CPU is set. GPU will not be used.")
+	End If
 	pyvips = Py.ImportModule("pyvips")
 	Py.ImportModule("rasterio")
 	Py.ImportModule("pyproj.database")
@@ -176,7 +179,7 @@ Public Sub Infer(Params As InferParams) As ResumableSub
 	args.Add("-output")
 	args.Add(Params.OutputFile)
 	args.Add("-batch")
-	args.Add("2")
+	args.Add(mp.PythonSettings.BatchSize)
 	args.Add("-stone_score_threshold")
 	args.Add(Params.Score)
 	args.Add("-min_mrr")
@@ -184,6 +187,9 @@ Public Sub Infer(Params As InferParams) As ResumableSub
 	args.Add("-min_convex")
 	args.Add(Params.min_convex)
 	If Params.OutputFile.EndsWith("shp") Then args.Add("-shp")
+	If mp.PythonSettings.ForceCPU Then
+		args.Add("-force_cpu")
+	End If
 	Wait For (RunTask(args, False)) Complete (Result As PyWrapper)
 	If Result.IsSuccess = False Then ThrowException(Result.ErrorMessage)
 	Return Result

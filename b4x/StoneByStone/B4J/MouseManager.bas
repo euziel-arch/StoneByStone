@@ -64,11 +64,8 @@ Private Sub ScrollChanged_Event (MethodName As String, Args() As Object) As Obje
 		Dim ev As JavaObject = Args(0)
 		Dim delta As Float = ev.RunMethod("getDeltaY", Null)
 		Dim Zoom As Float
-		If delta > 0 Then
-			Zoom = 1.1
-		Else
-			Zoom = 0.9
-		End If
+		If delta = 0 Then Return Null
+		Dim Zoom As Float = IIf(delta > 0, 1.1, 1 / 1.1)
 		mZoom.ZoomChanged(mZoom.CreatePOPoint(ev.RunMethod("getX"), ev.RunMethod("getY")), Zoom)
 	End If
 	Return Null
